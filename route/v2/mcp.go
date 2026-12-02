@@ -117,3 +117,19 @@ func (m *MCP) DeleteToken(ctx echo.Context, id string) error {
 
 	return ctx.NoContent(http.StatusNoContent)
 }
+
+// The maintenance around an upgrade of the operating system, which the core asks for (the
+// manifest's os_upgrade). A call of an assistant that is cut short is answered with an error, as when the module restarts: the module is ready as soon as it is asked, the core
+// stops its unit, and starts it again afterwards.
+
+func (*MCP) PrepareMaintenance(ctx echo.Context) error {
+	return ctx.JSON(http.StatusAccepted, codegen.BaseResponse{})
+}
+
+func (*MCP) GetMaintenanceStatus(ctx echo.Context) error {
+	return ctx.JSON(http.StatusOK, codegen.MaintenanceStatus{State: "ready"})
+}
+
+func (*MCP) ResumeMaintenance(ctx echo.Context) error {
+	return ctx.JSON(http.StatusOK, codegen.BaseResponse{})
+}
