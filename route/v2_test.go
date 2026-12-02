@@ -299,3 +299,17 @@ func TestDeleteThatCannotBeSavedIs500(t *testing.T) {
 		t.Fatalf("unknown id: %d, want 404", code)
 	}
 }
+
+// The core's calls around an upgrade of the operating system: ready at once, and nothing to put back.
+func TestTheMaintenanceIsReadyAtOnce(t *testing.T) {
+	token := box(t, "admin", true)
+	if code, _ := answer(deps(t), http.MethodPost, "/v2/mcp/maintenance/prepare", token); code != http.StatusAccepted {
+		t.Errorf("prepare: %d", code)
+	}
+	if code, body := answer(deps(t), http.MethodGet, "/v2/mcp/maintenance/status", token); code != http.StatusOK || !strings.Contains(body, `"state":"ready"`) {
+		t.Errorf("status: %d %s", code, body)
+	}
+	if code, _ := answer(deps(t), http.MethodPost, "/v2/mcp/maintenance/resume", token); code != http.StatusOK {
+		t.Errorf("resume: %d", code)
+	}
+}

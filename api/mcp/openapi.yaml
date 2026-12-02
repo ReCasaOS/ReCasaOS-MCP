@@ -94,6 +94,37 @@ paths:
         "503":
           $ref: "#/components/responses/Error"
 
+  /maintenance/prepare:
+    post:
+      summary: Get ready for an upgrade of the operating system
+      description: The core calls it before it upgrades the system. A call of an assistant that is cut short is answered with an error, as when the module restarts, so the module is ready at once.
+      operationId: prepareMaintenance
+      responses:
+        "202":
+          $ref: "#/components/responses/Error"
+
+  /maintenance/status:
+    get:
+      summary: Whether the module is ready for an upgrade of the operating system
+      description: Always `ready`. The body is bare.
+      operationId: getMaintenanceStatus
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaintenanceStatus"
+
+  /maintenance/resume:
+    post:
+      summary: End the maintenance after an upgrade of the operating system
+      description: The core calls it once the module's unit is started again. There is nothing to put back.
+      operationId: resumeMaintenance
+      responses:
+        "200":
+          $ref: "#/components/responses/Error"
+
 components:
   responses:
     Error:
@@ -104,6 +135,19 @@ components:
             $ref: "#/components/schemas/BaseResponse"
 
   schemas:
+    MaintenanceStatus:
+      type: object
+      required:
+        - state
+        - detail
+      properties:
+        state:
+          type: string
+          example: ready
+        detail:
+          type: string
+          example: ""
+
     BaseResponse:
       type: object
       properties:
