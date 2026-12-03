@@ -506,7 +506,7 @@ paths:
   /storage:
     get:
       operationId: listStorages
-      summary: The storages of the box (disks and arrays) with their volumes, label, type, mount folder and space used.
+      summary: The storages of the box (disks and arrays), each with its volumes under children - their label, type, mount folder and space used.
       description: The system storage is left out unless `system` is given. May read the label of a volume straight from the disk.
       parameters:
         - name: system
