@@ -314,3 +314,36 @@
 "PUT /v1/storage/rename": danger # change a storage's label; a volume mounted by its label would not mount at the next start
 "GET /v1/usb/usb-auto-mount": read # whether USB drives mount automatically
 "PUT /v1/usb/usb-auto-mount": danger # turn USB auto-mount on or off; off unmounts the removable drives
+
+# --- shares (v1) ---
+"GET /v1/samba/connections": secret # remote network shares mounted here: host, port, account name, folder
+"POST /v1/samba/connections": never # mount a remote network share with a user name and password
+"DELETE /v1/samba/connections/{id}": danger # unmount a remote share and forget its login
+"GET /v1/samba/shares": read # folders shared on the network and who may open them
+"POST /v1/samba/shares": danger # share folders on the network, possibly open to everyone
+"GET /v1/samba/shares/status": read # whether the network file sharing service runs
+"DELETE /v1/samba/shares/{id}": danger # stop sharing a folder, files kept
+"PUT /v1/samba/shares/{id}": danger # change who may open a shared folder
+"GET /v1/samba/users": read # names of the network share accounts
+"POST /v1/samba/users": never # create a share account with a password
+"DELETE /v1/samba/users/{username}": danger # delete a share account and take it out of all shares
+"PUT /v1/samba/users/{username}/password": never # change a share account password
+"PUT /v1/samba/users/{username}/shares": danger # set which protected folders an account may open
+"GET /v1/share": secret # public name and public link of every shared app
+"DELETE /v1/share/apps": danger # unpublish every shared app
+"DELETE /v1/share/apps/{name}": danger # unpublish one app
+"PUT /v1/share/apps/{name}": danger # publish an app outside the home network
+"GET /v1/share/guard": secret # protection state, people, access per shared app, address lists
+"PUT /v1/share/guard/apps/{name}": danger # set an app's access (open or code) and its own protection
+"GET /v1/share/guard/bans": secret # banned visitor addresses
+"DELETE /v1/share/guard/bans/{key}": danger # lift a ban on a visitor address
+"PUT /v1/share/guard/box": danger # replace the box protection policy
+"GET /v1/share/guard/events": secret # journal of refused visits with visitor addresses and paths
+"POST /v1/share/guard/people": never # add a person and return their access code
+"DELETE /v1/share/guard/people/{id}": danger # remove a person from shared-app access
+"PUT /v1/share/guard/people/{id}": danger # rename a person and set the apps they may open
+"POST /v1/share/guard/people/{id}/code": never # return a new access code for a person
+"PUT /v1/share/guard/protection": danger # turn protection of shared apps on or off
+"PUT /v1/share/guard/relay": danger # relay filtering and sharing this box's bans
+"GET /v1/share/guard/relay-refusals": secret # visitor addresses the relay refused
+"PUT /v1/share/name": never # claim the box's public name and accept the certificate terms

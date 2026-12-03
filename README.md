@@ -29,7 +29,7 @@ The tokens are kept across an update.
 |---|---|---|
 | v0.1.0 | v0.5.192 | the apps, the backups, the virtual machines, merged storage, the vulnerability scan |
 | v0.2.0 | v0.5.193 | the system: its state and load, updates, modules, alerts, the upgrade of the operating system, restart and shutdown |
-| v0.3.0 | a release to come | the drives and the storage: disks, storages, RAID and Btrfs mirrors, SnapRAID, ZFS, LVM, disk sleep, USB and cloud drives |
+| v0.3.0 | a release to come | the drives and the storage: disks, storages, RAID and Btrfs mirrors, SnapRAID, ZFS, LVM, disk sleep, USB and cloud drives; the folders shared on the network and the apps published outside, with their protection |
 
 The **Modules** page shows the version that is installed, and the module gives it to an
 assistant when it connects.
@@ -87,15 +87,15 @@ dashboard: the box's own rules judge it.
 
 Each action of the box's API carries a class in [`catalogue/classes.yaml`](catalogue/classes.yaml),
 written after reading what the action does and what it answers. **An action without a class
-is not offered at all.** Today 284 actions are classed:
+is not offered at all.** Today 315 actions are classed:
 
 | Class | Count | Meaning | Who gets it |
 |---|---|---|---|
-| `read` | 87 | only looks, and answers with nothing private | every token |
-| `secret` | 36 | reads something that can carry a secret | Everything |
+| `read` | 90 | only looks, and answers with nothing private | every token |
+| `secret` | 42 | reads something that can carry a secret | Everything |
 | `change` | 74 | alters the box | Everything |
-| `danger` | 63 | can lose data or lock someone out | Everything, through `destroy` |
-| `never` | 24 | not offered to any assistant | nobody |
+| `danger` | 79 | can lose data or lock someone out | Everything, through `destroy` |
+| `never` | 30 | not offered to any assistant | nobody |
 
 - **Offered:** the apps and their store, updates, logs and statistics; the backups, their
   schedules and destinations; the virtual machines; merged storage and mounts; the
@@ -111,8 +111,14 @@ is not offered at all.** Today 284 actions are classed:
   `danger`: formatting, making, changing or deleting an array, removing or unmounting a
   storage, growing a volume, renaming a storage, turning USB auto-mount off, and setting up,
   running or stopping SnapRAID.
-- **Not offered yet:** the shares, the accounts,
-  Files and the fleet (122 routes, listed in [`catalogue/uncovered.txt`](catalogue/uncovered.txt)).
+  The folders shared on the network and the apps published outside the home network, with
+  their protection: an assistant sees them, and whatever opens the box more than before or
+  cuts someone off is `danger` (sharing a folder or changing who opens it, publishing or
+  unpublishing an app, any change to the protection, the people and the bans). It cannot
+  create a share account, set a password, mount a remote share, hand out an access code or
+  claim the box's public name: those are never offered.
+- **Not offered yet:** the accounts,
+  Files and the fleet (91 routes, listed in [`catalogue/uncovered.txt`](catalogue/uncovered.txt)).
   They come area by area.
 - **Never offered:** passwords, two-factor settings, the creation or deletion of accounts,
   cloud sign-ins, uploads and downloads of files, live streams, consoles and terminals, the SSH sign-in, and

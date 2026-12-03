@@ -1,0 +1,610 @@
+openapi: 3.0.3
+info:
+  title: Network shares and public sharing (v1)
+  version: '1'
+servers:
+  - url: /v1
+paths:
+  /samba/connections:
+    get:
+      operationId: listSambaConnections
+      summary: List the remote network shares (SMB) this box has mounted, with the remote host, port, account name and local folder.
+      description: The stored password is never returned.
+      responses:
+        '200': {description: "List of connections: id, username, host, port, mount_point."}
+    post:
+      operationId: createSambaConnection
+      summary: Mount a remote network share (SMB) from another machine, signing in with a user name and password.
+      description: Takes a password. The box contacts the host given, lists its shares and mounts each one under /mnt/<host>. Not offered to assistants.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, host, password]
+              properties:
+                username: {type: string, description: Account on the remote server; no comma or line break.}
+                password: {type: string}
+                host: {type: string, description: Address of the remote server; anything after the first slash is dropped.}
+                port: {type: string, description: Numeric; defaults to 445.}
+      responses:
+        '200': {description: The connection that was created, with its id and local mount folder.}
+  /samba/connections/{id}:
+    delete:
+      operationId: deleteSambaConnection
+      summary: Remove a remote network share connection and unmount its shares from this box.
+      description: Unmounts every share under the connection's local folder, removes the emptied mount folders, and forgets the stored login. Nothing is deleted on the remote server. Fails if a share is busy or cannot be unmounted, and then keeps the connection. The login cannot be re-created without its password.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}, description: Connection id from listSambaConnections.}
+      responses:
+        '200': {description: The id of the removed connection.}
+  /samba/shares:
+    get:
+      operationId: listSambaShares
+      summary: List the folders of this box shared on the local network (SMB), with who may open each (guest or accounts).
+      responses:
+        '200': {description: "List of shares: id, path, anonymous (open to everyone), username (owner), members (account and read_only), time_machine."}
+    post:
+      operationId: createSambaShares
+      summary: Share one or more folders of this box on the local network (SMB) - as a guest share open to everyone unless accounts are named.
+      description: "The body is a JSON ARRAY, one object per folder. Who may open a folder is decided by members: leave out members and username, or send an empty members list, and the folder becomes a GUEST share open to everyone on the network with write access (the folder is made world-writable). Name accounts in members to protect it (only accounts made in the dashboard are accepted; each may write unless read_only is true). All entries are checked before any is applied, but they are then applied one by one with no undo: if one fails, the earlier ones stay shared."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                type: object
+                required: [path, members]
+                properties:
+                  path: {type: string, description: "Existing folder under /DATA, /var/lib/casaos/files, /mnt, /media or /srv after links are resolved; under /mnt and /media only on a mounted disk, not the system disk. A root itself (/DATA, /srv, a disk's mount folder) is accepted and shares everything under it, the apps' data in /DATA/AppData included: give the narrowest folder. Its last name must be unique among shares."}
+                  members:
+                    type: array
+                    description: Accounts allowed to open the folder. Empty or absent (with no username) means open to everyone.
+                    items:
+                      type: object
+                      required: [username]
+                      properties:
+                        username: {type: string}
+                        read_only: {type: boolean, description: "true = may only read. Left out means false: the account may WRITE. Send true again for every account that is read-only now."}
+                  username: {type: string, description: Older form, used only when members is absent - one account with write access.}
+                  time_machine: {type: boolean, description: Offer the share to macOS as a Time Machine backup target.}
+      responses:
+        '200': {description: The shares as created, with their resolved path and owner.}
+  /samba/shares/status:
+    get:
+      operationId: getSambaStatus
+      summary: Whether the network file sharing service (SMB) is running on this box.
+      responses:
+        '200': {description: "need_init true or false; an error answer when the service is not running."}
+  /samba/shares/{id}:
+    put:
+      operationId: updateSambaShare
+      summary: Change who may open a folder shared on the local network (SMB) - named accounts, or guest (open to everyone) - or turn its Time Machine option on or off.
+      description: "The body REPLACES the share's settings. Send the complete members list; if members and username are both left out the share becomes a GUEST share open to everyone on the network, and time_machine left out turns Time Machine off. Only accounts made in the dashboard are accepted. The folder itself is re-owned at once; files inside may be handed to a new owner in the background."
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}, description: Share id from listSambaShares.}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [members]
+              properties:
+                members:
+                  type: array
+                  description: Complete list of accounts allowed to open the folder. Empty means open to everyone.
+                  items:
+                    type: object
+                    required: [username]
+                    properties:
+                      username: {type: string}
+                      read_only: {type: boolean, description: "true = may only read. Left out means false: the account may WRITE. Send true again for every account that is read-only now."}
+                username: {type: string, description: Older form, used only when members is absent - one account with write access.}
+                time_machine: {type: boolean}
+      responses:
+        '200': {description: The share as it is now.}
+    delete:
+      operationId: deleteSambaShare
+      summary: Stop sharing a folder on the local network (SMB).
+      description: The folder and its files are kept. A protected share's folder goes back to root ownership with mode 755.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}, description: Share id from listSambaShares.}
+      responses:
+        '200': {description: The id of the removed share.}
+  /samba/users:
+    get:
+      operationId: listSambaUsers
+      summary: List the network share accounts created in the dashboard (names only).
+      responses:
+        '200': {description: List of account names; no passwords.}
+    post:
+      operationId: createSambaUser
+      summary: Create a network share account with a password.
+      description: Takes a password. Not offered to assistants.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: {type: string, description: "1 to 31 characters: lowercase letters, digits, underscore, hyphen; starts with a letter or underscore."}
+                password: {type: string}
+      responses:
+        '200': {description: The account name.}
+  /samba/users/{username}:
+    delete:
+      operationId: deleteSambaUser
+      summary: Delete a network share account and remove it from every shared folder.
+      description: Refused while the account is the only member of a share, or if it is not a dashboard-made share account. A share it owns passes to another member, with its files. The account's files are not deleted.
+      parameters:
+        - {name: username, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: The account name; the message may name folders whose files kept their old owner.}
+  /samba/users/{username}/password:
+    put:
+      operationId: setSambaUserPassword
+      summary: Change the password of a network share account.
+      description: Takes a password. Not offered to assistants.
+      parameters:
+        - {name: username, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: {type: string}
+      responses:
+        '200': {description: The account name.}
+  /samba/users/{username}/shares:
+    put:
+      operationId: setSambaUserShares
+      summary: Set which protected shared folders a network share account may open, and whether it may write there.
+      description: "The body is a JSON ARRAY and is the complete list for this account: shares left out lose the account. Guest shares cannot be listed, and a change that would leave a share with no account is refused. read_only left out gives the account write access to that share."
+      parameters:
+        - {name: username, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                type: object
+                required: [id]
+                properties:
+                  id: {type: integer, description: Share id from listSambaShares.}
+                  read_only: {type: boolean, description: "true = may only read. Left out means false: the account may WRITE. Send true again for every share the account only reads now."}
+      responses:
+        '200': {description: The account name; the message may name folders whose files kept their old owner.}
+  /share:
+    get:
+      operationId: getSharedAppsStatus
+      summary: Show the public link status of the box - its public name, the public address of every app shared outside, the certificate and the tunnel.
+      description: The answer holds the box's public name and the public address of each published app, which is what lets anyone on the internet reach them.
+      responses:
+        '200':
+          description: Public name, host, domain, every installed app with its public link when published, certificate expiry and tunnel state.
+  /share/apps:
+    delete:
+      operationId: unpublishAllSharedApps
+      summary: Unpublish every app shared outside the box; the public name stays.
+      description: Every app stops being reachable through its public link, and the per-app protection settings and the people's access to those apps are erased. Publishing an app again starts it open, with nobody listed.
+      responses:
+        '200':
+          description: The new public sharing status, with no app shared.
+  /share/apps/{name}:
+    delete:
+      operationId: unpublishSharedApp
+      summary: Unpublish one app so it is no longer reachable through its public link.
+      description: The app's protection settings and every person's access to it are erased. An app that is not shared is accepted and nothing happens.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: Compose name of the app, as listed in the public sharing status.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The new public sharing status.
+    put:
+      operationId: publishSharedApp
+      summary: Publish an app with a public link so anyone on the internet can reach it.
+      description: Needs a public name already claimed and an installed app with a web port. The app starts OPEN (no access code, nobody listed) and the protection switch may be off, so it is exposed as soon as this succeeds. What is published is the web port the app declares (port in the public sharing status), reached on this box only. The public address is https://<app>.<box name>.<domain>.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: Compose name of an installed app.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The new public sharing status, with the app's public link.
+  /share/guard:
+    get:
+      operationId: getShareGuard
+      summary: Show the protection of shared apps - protection switch, box policy, each shared app's access, people allowed in, relay settings.
+      description: No access code and no code hash is in the answer. It does hold the people's names and ids, which apps are open or need a code, and the address lists the owner typed.
+      responses:
+        '200':
+          description: Protection on or off, the box policy, access and effective policy per shared app, people with the apps they may enter and last use, geolocation and relay state, ban waves.
+  /share/guard/apps/{name}:
+    put:
+      operationId: setSharedAppProtection
+      summary: Set who may open a shared app (open to anyone, or an access code) and its own protection settings.
+      description: Replaces the app's whole setting. access "open" lets anyone reach the app; "code" asks for a person's code. override null makes the app follow the box policy again and drops its own settings. Each override field replaces the box value, except rules_off, allow and block, which are added to the box lists. The app must already be shared.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: Compose name of a shared app.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [access]
+              properties:
+                access:
+                  type: string
+                  enum: [open, code]
+                  description: open means no code asked (weaker); code means a person's code is asked (stronger).
+                override:
+                  type: object
+                  nullable: true
+                  description: The app's own settings; null or absent follows the box. Omit a field to follow the box for it.
+                  properties:
+                    waf:
+                      type: string
+                      enum: [off, observe, block]
+                      description: Web attack filter, from weakest (off) through observe (only logs) to block.
+                    rules_off:
+                      type: array
+                      items:
+                        type: integer
+                        minimum: 1
+                      description: Filter rule ids switched off for this app (weakens).
+                    allow:
+                      type: array
+                      items:
+                        type: string
+                      description: IP addresses or CIDR ranges always let through every filter and never banned (weakens).
+                    block:
+                      type: array
+                      items:
+                        type: string
+                      description: IP addresses or CIDR ranges always refused (strengthens).
+                    countries:
+                      type: object
+                      properties:
+                        mode:
+                          type: string
+                          enum: [none, block, allow]
+                        list:
+                          type: array
+                          items:
+                            type: string
+                          description: Uppercase two-letter country codes.
+                    rate_per_min:
+                      type: integer
+                      minimum: 1
+                      description: Requests per minute per address; higher is weaker.
+                    ban:
+                      type: object
+                      description: Automatic ban thresholds; all eight numbers must be given and positive. Higher counts are weaker.
+                      properties:
+                        waf_hits:
+                          type: integer
+                        waf_window_s:
+                          type: integer
+                        scan_404:
+                          type: integer
+                        scan_window_s:
+                          type: integer
+                        rate_strikes:
+                          type: integer
+                        rate_window_s:
+                          type: integer
+                        code_fails:
+                          type: integer
+                        code_window_s:
+                          type: integer
+      responses:
+        '200':
+          description: The protection view after the change.
+  /share/guard/bans:
+    get:
+      operationId: listShareGuardBans
+      summary: List the visitor addresses currently banned from the shared apps.
+      description: The answer holds visitors' IP addresses with the reason and the app.
+      responses:
+        '200':
+          description: Active bans from the Gateway (address or range, reason, app, since, until).
+  /share/guard/bans/{key}:
+    delete:
+      operationId: liftShareBan
+      summary: Lift the ban on a visitor address or range so it can reach the shared apps again.
+      description: An address or range that is not banned is accepted and nothing happens.
+      parameters:
+        - name: key
+          in: path
+          required: true
+          description: "The banned address or range exactly as the bans list gives it in key, for example 203.0.113.7 or 2001:db8:1:2::/64. Give it as it is: do not percent-encode the slash, the module does."
+          schema:
+            type: string
+      responses:
+        '204':
+          description: The ban is lifted; no body.
+  /share/guard/box:
+    put:
+      operationId: setShareBoxPolicy
+      summary: Replace the box's protection policy for every shared app - attack filter, address lists, countries, rate limit, automatic ban thresholds.
+      description: "Replaces the whole policy, nothing is merged. waf, countries.mode, rate_per_min and the eight ban numbers must be given (a missing one is refused). rules_off, allow, block and countries.list are NOT refused when left out: they are saved EMPTY, so a left-out block list un-blocks every address that was in it. Read the current policy first (getShareGuard, field box) and send it back whole with only the wanted change. Apps follow this policy unless they have their own override. The policy only applies while the protection switch is on."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [waf, rules_off, allow, block, countries, rate_per_min, ban]
+              properties:
+                waf:
+                  type: string
+                  enum: [off, observe, block]
+                  description: Web attack filter; off is weakest, observe only logs, block refuses.
+                rules_off:
+                  type: array
+                  items:
+                    type: integer
+                    minimum: 1
+                  description: Filter rule ids switched off (weakens).
+                allow:
+                  type: array
+                  items:
+                    type: string
+                  description: IP addresses or CIDR ranges always let through every filter and never banned (weakens).
+                block:
+                  type: array
+                  items:
+                    type: string
+                  description: IP addresses or CIDR ranges always refused (strengthens).
+                countries:
+                  type: object
+                  required: [mode, list]
+                  properties:
+                    mode:
+                      type: string
+                      enum: [none, block, allow]
+                      description: none filters nothing; block refuses the listed countries; allow admits only the listed ones (an empty list then refuses every visitor whose country is known).
+                    list:
+                      type: array
+                      items:
+                        type: string
+                      description: Uppercase two-letter country codes.
+                rate_per_min:
+                  type: integer
+                  minimum: 1
+                  description: Requests per minute per address; higher is weaker.
+                ban:
+                  type: object
+                  required: [waf_hits, waf_window_s, scan_404, scan_window_s, rate_strikes, rate_window_s, code_fails, code_window_s]
+                  description: Automatic ban thresholds; all positive. Higher counts are weaker.
+                  properties:
+                    waf_hits:
+                      type: integer
+                    waf_window_s:
+                      type: integer
+                    scan_404:
+                      type: integer
+                    scan_window_s:
+                      type: integer
+                    rate_strikes:
+                      type: integer
+                    rate_window_s:
+                      type: integer
+                    code_fails:
+                      type: integer
+                    code_window_s:
+                      type: integer
+      responses:
+        '200':
+          description: The protection view after the change.
+  /share/guard/events:
+    get:
+      operationId: listShareGuardEvents
+      summary: Read the journal of refused or flagged visits to the shared apps.
+      description: The answer holds visitors' IP addresses and the page paths they asked for. Newest first.
+      parameters:
+        - name: app
+          in: query
+          required: false
+          description: Only events of this app (compose name).
+          schema:
+            type: string
+        - name: reason
+          in: query
+          required: false
+          description: Only events with this reason, as written in the journal.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: Most rows to return; ignored when not a positive number.
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Journal rows from the Gateway (time, address, country, network, app, path, reason, action).
+  /share/guard/people:
+    post:
+      operationId: addSharePerson
+      summary: Add a person who may open shared apps and give them an access code.
+      description: The answer carries the person's one-time access code, which is a way in for that person.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 40
+                  description: Display name, 1 to 40 characters, no control characters.
+                apps:
+                  type: array
+                  items:
+                    type: string
+                  description: Compose names of shared apps this person may open; each must be shared now.
+      responses:
+        '200':
+          description: The new person and their access code, shown only this once.
+  /share/guard/people/{id}:
+    delete:
+      operationId: deleteSharePerson
+      summary: Remove a person so their access code stops working.
+      description: Removing an unknown id is accepted and does nothing.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Person id as listed in the protection view.
+          schema:
+            type: string
+      responses:
+        '204':
+          description: The person is removed; no body.
+    put:
+      operationId: updateSharePerson
+      summary: Rename a person and set which shared apps they may open.
+      description: Both fields replace the saved ones; an absent apps list means no app. The person's code does not change.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Person id as listed in the protection view.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 40
+                  description: Display name, 1 to 40 characters, no control characters.
+                apps:
+                  type: array
+                  items:
+                    type: string
+                  description: Compose names of shared apps this person may open; each must be shared now.
+      responses:
+        '200':
+          description: The person after the change.
+  /share/guard/people/{id}/code:
+    post:
+      operationId: newSharePersonCode
+      summary: Give a person a new access code; the old code stops working.
+      description: The answer carries the new access code in clear, a way in for that person.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Person id as listed in the protection view.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The new access code, shown only this once.
+  /share/guard/protection:
+    put:
+      operationId: setShareProtection
+      summary: Turn the protection of shared apps on or off.
+      description: Off (the default) means no rate limits, automatic bans, attack filter or country filter apply to shared apps. Off also stops the block list, the bans already in force and the count of wrong access codes. An app's access code does not depend on this switch.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [on]
+              properties:
+                'on':
+                  type: boolean
+                  description: true turns the protection on, false turns it off. Required; absent is refused.
+      responses:
+        '200':
+          description: The protection view after the change.
+  /share/guard/relay:
+    put:
+      operationId: setShareRelayProtection
+      summary: Set what the relay does for this box - refuse known-bad addresses before they arrive, and share this box's bans with other boxes.
+      description: At least one of filter and share_bans is needed; an absent one is left as it is. Sharing bans sends the banned visitor addresses to the relay and needs the owner's own consent, so never set consent unless the owner just said so.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                filter:
+                  type: boolean
+                  description: true makes the relay refuse known-bad addresses (stronger); false stops it (weaker).
+                share_bans:
+                  type: boolean
+                  description: true sends this box's bans to the relay and takes the others' back; false stops both.
+                consent:
+                  type: boolean
+                  description: Must be true to turn share_bans on; the owner's agreement to share banned addresses.
+      responses:
+        '200':
+          description: The protection view after the change.
+  /share/guard/relay-refusals:
+    get:
+      operationId: listShareRelayRefusals
+      summary: List the visits the relay refused at its door for this box over the last 7 days.
+      description: The answer holds the refused addresses or ranges with reason and count.
+      responses:
+        '200':
+          description: Refusal rows from the relay (hour, address or range, reason, source, count); an empty list when the relay has no such route.
+  /share/name:
+    put:
+      operationId: claimSharePublicName
+      summary: Claim the box's public name, the first part of every public link.
+      description: Also accepts the Let's Encrypt terms on the owner's behalf (accept_tos must be true), so never set it unless the owner agreed. A name already set cannot be changed. Needs remote access to be set up.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, accept_tos]
+              properties:
+                name:
+                  type: string
+                  description: 3 to 32 lowercase letters, digits or dashes, not starting or ending with a dash.
+                accept_tos:
+                  type: boolean
+                  description: Must be true; the owner's acceptance of the Let's Encrypt terms.
+      responses:
+        '200':
+          description: The new public sharing status with the claimed name.
