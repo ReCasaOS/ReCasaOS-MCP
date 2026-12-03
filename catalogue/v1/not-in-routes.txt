@@ -2,6 +2,7 @@
 DELETE /v1/disks/raid/{name}/check
 GET /v1/disks/lvm
 GET /v1/disks/spindown
+GET /v1/file/search
 GET /v1/sys/feeds
 GET /v1/sys/update-channel
 GET /v1/sys/widgets

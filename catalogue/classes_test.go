@@ -188,6 +188,12 @@ func TestSourcesAreTheSevenDescriptions(t *testing.T) {
 // Actions known to answer with a secret (or to take one): never plain reads.
 func TestKnownSecretsAreNotRead(t *testing.T) {
 	known := []string{
+		"GET /v1/folder",
+		"GET /v1/folder/size",
+		"GET /v1/folder/count",
+		"GET /v1/file/search",
+		"GET /v1/file/trash",
+		"GET /v1/file/peers",
 		"GET /v1/users",
 		"GET /v1/users/name",
 		"GET /v1/users/current",
@@ -255,7 +261,7 @@ func TestKnownSecretsAreNotRead(t *testing.T) {
 // the box's and the embedded ones alike. 186 are described by the box, 57 by v1/system.yaml.
 func TestClassCounts(t *testing.T) {
 	want := map[catalogue.Class]int{
-		catalogue.Read: 90, catalogue.Secret: 50, catalogue.Change: 74, catalogue.Danger: 89, catalogue.Never: 58,
+		catalogue.Read: 91, catalogue.Secret: 56, catalogue.Change: 74, catalogue.Danger: 94, catalogue.Never: 71,
 	}
 	got := map[catalogue.Class]int{}
 	classes := catalogue.Classes()
@@ -409,6 +415,44 @@ func TestAccountsGiveNoWayIn(t *testing.T) {
 		"DELETE /v1/users/current/custom/{key}",
 		"PUT /v1/users/current/image/{key}",
 		"DELETE /v1/users/current/image",
+	} {
+		if classes[id] != catalogue.Danger {
+			t.Errorf("%s is %q, want danger", id, classes[id])
+		}
+	}
+}
+
+// The content of a file is neither read nor written, and nothing is moved, copied,
+// renamed, deleted outside the trash or created as a file: none is offered. The trash,
+// cancelling a task and creating a folder are danger; names are secret.
+func TestFilesKeepTheirContent(t *testing.T) {
+	classes := catalogue.Classes()
+	for _, id := range []string{
+		"GET /v1/file",
+		"GET /v1/file/content",
+		"PUT /v1/file",
+		"GET /v1/file/upload",
+		"POST /v1/file/upload",
+		"GET /v1/file/ws",
+		"GET /v1/batch",
+		"GET /v1/image",
+		"GET /v3/file",
+		"PUT /v1/file/name",
+		"PUT /v1/folder/name",
+		"POST /v1/batch/task",
+		"DELETE /v1/batch",
+		"POST /v1/file",
+	} {
+		if classes[id] != catalogue.Never {
+			t.Errorf("%s is %q, want never", id, classes[id])
+		}
+	}
+	for _, id := range []string{
+		"DELETE /v1/batch/{id}/task",
+		"DELETE /v1/file/trash",
+		"DELETE /v1/file/trash/all",
+		"POST /v1/file/trash/restore",
+		"POST /v1/folder",
 	} {
 		if classes[id] != catalogue.Danger {
 			t.Errorf("%s is %q, want danger", id, classes[id])

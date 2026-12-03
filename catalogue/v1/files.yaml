@@ -1,0 +1,434 @@
+openapi: 3.0.3
+info:
+  title: Files (v1)
+  version: '1'
+servers:
+  - url: /v1
+paths:
+  /batch:
+    delete:
+      operationId: deleteFiles
+      summary: Delete files and folders for good, or move them to the trash, by their full paths.
+      description: 'Never offered to an assistant. The body is a JSON array of full paths; without to_trash they are erased for good, with to_trash set to true each goes to the trash of its disk.'
+      parameters:
+        - name: to_trash
+          in: query
+          required: false
+          description: Set to true to move the paths to the trash. Any other value, or leaving it out, erases them for good.
+          schema:
+            type: string
+            enum: ['true', 'false']
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              description: Full paths of the files and folders to delete.
+              items:
+                type: string
+      responses:
+        '200':
+          description: Success, or an error code naming the path that could not be deleted.
+    get:
+      operationId: downloadFilesArchive
+      summary: Download files or a group of files from the box as one file or one archive.
+      description: Streams the file, or an archive of several, back as bytes. Not offered to the assistant.
+      parameters:
+        - name: files
+          in: query
+          required: true
+          description: Full paths separated by commas.
+          schema:
+            type: string
+        - name: format
+          in: query
+          required: false
+          description: Archive format, zip when left out.
+          schema:
+            type: string
+            enum: [zip, tar, targz, tarbz2, tarxz, tarlz4, tarsz]
+      responses:
+        '200':
+          description: The file or archive as a binary stream.
+  /batch/task:
+    post:
+      operationId: startFilesTask
+      summary: Copy or move files and folders into another folder, as a background task.
+      description: Queues a task and answers at once; the work runs in the background, one task at a time. type must be copy or move; any other value queues a task that does nothing. A move takes the source away. When something with the same name already exists in the destination, style skip leaves it alone; any other value, or leaving style out, REPLACES it (a move erases the existing one first, a copy overwrites it), and that cannot be undone. A task can be stopped with the cancel call.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, item, to]
+              properties:
+                type:
+                  type: string
+                  enum: [copy, move]
+                  description: copy keeps the source, move removes it once it is in place.
+                item:
+                  type: array
+                  description: What to copy or move.
+                  items:
+                    type: object
+                    required: [from]
+                    properties:
+                      from:
+                        type: string
+                        description: Full path of a file or folder to copy or move.
+                to:
+                  type: string
+                  description: Full path of the destination folder; each item lands inside it under its own name.
+                style:
+                  type: string
+                  enum: [skip, overwrite]
+                  description: skip leaves an existing file of the same name alone. Anything else, including leaving it out, overwrites.
+      responses:
+        '200':
+          description: Success when the task is queued; the answer does not carry the task id.
+  /batch/{id}/task:
+    delete:
+      operationId: cancelFilesTask
+      summary: Cancel a running or waiting copy or move task of the files manager.
+      description: 'Stops the task at once; what it has already done is not undone. A copy cut short removes its half copy only when nothing had that name in the destination before; over an existing folder it leaves a mix of old and new files. A move over an existing name has already erased that one. A move cut short may leave the source in place. The id 0 cancels every task, of every person using the file manager. Whatever the id, the answer is a success.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Id of the task to cancel, or 0 for all of them.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success, whether or not the task existed.
+  /file:
+    get:
+      operationId: downloadFile
+      summary: Download one file from the box as raw bytes.
+      description: Streams the file back (binary). Not usable by the assistant.
+      parameters:
+        - name: path
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200': {description: The file bytes}
+    post:
+      operationId: createEmptyFile
+      summary: Create a new empty file at a path.
+      description: 'Never offered to an assistant. An existing path is left as it is; the answer is HTTP 200 with a code in the body.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path:
+                  type: string
+                  description: Full path of the file to create
+      responses:
+        '200': {description: "A result code in the body, success or name already taken"}
+    put:
+      operationId: writeFileContent
+      summary: Replace the whole content of an existing file with new text.
+      description: The old content is lost. The file must already exist. An empty content empties the file.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path, content]
+              properties:
+                path:
+                  type: string
+                  description: Full path of the existing file
+                content:
+                  type: string
+                  description: The new full content of the file
+      responses:
+        '200': {description: A result code in the body}
+  /file/content:
+    get:
+      operationId: readFileContent
+      summary: Read the text content of a file.
+      description: Returns the whole file as a string.
+      parameters:
+        - name: path
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200': {description: The content of the file as text}
+  /file/name:
+    put:
+      operationId: renameFilePath
+      summary: Rename or move a file or folder to a new path.
+      description: Both paths are full paths; the new one may be in another folder, so this also moves. A new path that already exists is refused, nothing is overwritten. Not allowed on a mounted disk. The answer is HTTP 200 with a code in the body.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [old_path, new_path]
+              properties:
+                old_path:
+                  type: string
+                  description: Current full path
+                new_path:
+                  type: string
+                  description: New full path
+      responses:
+        '200': {description: "A result code in the body, success or name already taken"}
+  /file/peers:
+    get:
+      operationId: listFilePeers
+      summary: List the devices that used the file-drop feature, with their address and whether they are online.
+      responses:
+        '200': {description: "The known devices, each with id, name, model, browser, system, user agent, IP address and online flag"}
+  /file/roots:
+    get:
+      operationId: getFileRoots
+      summary: The folders the file manager is held to; an empty list means the whole machine.
+      responses:
+        '200': {description: The list of root folders}
+  /file/search:
+    get:
+      operationId: searchFiles
+      summary: Search files and folders by part of their name.
+      description: Names only, not content. At most 200 hits; truncated is true when a limit stopped the search. Two searches at a time; a busy answer means try again.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Part of a name, 2 to 200 characters, case ignored
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 200
+        - name: path
+          in: query
+          required: false
+          description: Folder to search under; "/" when left out
+          schema:
+            type: string
+      responses:
+        '200': {description: "The matching files and folders with their path, size and date"}
+  /file/trash:
+    get:
+      operationId: listFilesTrash
+      summary: List what is in the trash, newest first, with its size.
+      responses:
+        '200': {description: "The trash items (trash, name, original path, deleted_at, is_dir, size), the total size and the retention in days"}
+    delete:
+      operationId: deleteFromFilesTrash
+      summary: Delete items from the trash for good.
+      description: Cannot be undone. Take trash and name from the list of the trash. The body is a JSON array, not an object. Items are removed one after the other; the call stops at the first error.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              minItems: 1
+              items:
+                type: object
+                required: [trash, name]
+                properties:
+                  trash:
+                    type: string
+                    description: The trash value of the item, as the list gives it
+                  name:
+                    type: string
+                    description: The name value of the item, as the list gives it
+      responses:
+        '200': {description: "Success, the items are gone"}
+  /file/trash/all:
+    delete:
+      operationId: emptyFilesTrash
+      summary: Empty the whole trash for good.
+      description: 'Cannot be undone. Empties the trash of every disk of the box, whoever deleted the items.'
+      responses:
+        '200': {description: The number of items removed}
+  /file/trash/restore:
+    post:
+      operationId: restoreFilesTrash
+      summary: Put items of the trash back where they were deleted from.
+      description: Take trash and name from the list of the trash. The body is a JSON array. A name already taken is never overwritten, the item comes back under another name (restored). The original folder is made again if it is gone. Items are restored one after the other; the call stops at the first error.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              minItems: 1
+              items:
+                type: object
+                required: [trash, name]
+                properties:
+                  trash:
+                    type: string
+                    description: The trash value of the item, as the list gives it
+                  name:
+                    type: string
+                    description: The name value of the item, as the list gives it
+      responses:
+        '200': {description: The paths the items were restored to}
+  /file/upload:
+    get:
+      operationId: checkFileUploadChunk
+      summary: Ask whether a chunk of an upload is already there before sending it.
+      description: Part of the file upload protocol. Not usable by the assistant.
+      parameters:
+        - name: path
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: relativePath
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: filename
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: chunkNumber
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: totalChunks
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        '200': {description: "204 when the chunk is missing, 200 when it is there, 409 when the file exists"}
+    post:
+      operationId: uploadFile
+      summary: Upload a file to the box, in chunks, as a multipart form.
+      description: Multipart form with a file part. Not usable by the assistant.
+      responses:
+        '200': {description: The upload result}
+  /file/ws:
+    get:
+      operationId: connectFilesWebSocket
+      summary: Websocket of the file-drop feature between devices.
+      description: A websocket, not a request and answer. Not usable by the assistant.
+      responses:
+        '101': {description: Switching to websocket}
+  /folder:
+    get:
+      operationId: listFolder
+      summary: List the files and folders inside a folder of the box, with their size and date.
+      parameters:
+        - name: path
+          in: query
+          required: true
+          description: Full path of the folder to list.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Names, sizes, dates and paths of what the folder holds, and whether each is shared.
+    post:
+      operationId: createFolder
+      summary: Create a folder, with the folders above it when they are missing.
+      description: 'Does nothing, and says so, when the path already exists. It never touches an existing file or folder. The path can be anywhere on the box. The answer says success even when the folder could not be made (read-only or full disk); list the folder above to check.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path:
+                  type: string
+                  description: Full path of the folder to create.
+      responses:
+        '200':
+          description: Success, or a code saying the folder or a file of that name already exists.
+  /folder/count:
+    get:
+      operationId: countFolderEntries
+      summary: Count how many files and folders are directly inside a folder.
+      parameters:
+        - name: path
+          in: query
+          required: true
+          description: Full path of the folder.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The number of entries in the folder.
+  /folder/name:
+    put:
+      operationId: renameFolder
+      summary: Rename or move a folder or file to a new full path.
+      description: Refused when the new path already exists, so nothing is overwritten. The new path may be in another folder, in which case the entry moves there. Neither path may be a mounted disk or share.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [old_path, new_path]
+              properties:
+                old_path:
+                  type: string
+                  description: Full path of the folder or file to rename.
+                new_path:
+                  type: string
+                  description: Full path it gets.
+      responses:
+        '200':
+          description: Success, or a code saying the new name is taken or the rename failed.
+  /folder/size:
+    get:
+      operationId: getFolderSize
+      summary: Get the total size of a file or of a folder with everything in it.
+      description: 'A large folder takes long; the whole tree is read.'
+      parameters:
+        - name: path
+          in: query
+          required: true
+          description: Full path of the file or folder.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The size in bytes.
+  /image:
+    get:
+      operationId: getFileImage
+      summary: Get a picture file of the box, or its small thumbnail, as image bytes.
+      description: Streams image bytes back. Not offered to the assistant.
+      parameters:
+        - name: path
+          in: query
+          required: true
+          description: Full path of the picture.
+          schema:
+            type: string
+        - name: type
+          in: query
+          required: false
+          description: thumbnail for a small preview; anything else, or nothing, for the original.
+          schema:
+            type: string
+            enum: [original, thumbnail]
+      responses:
+        '200':
+          description: The picture as bytes.

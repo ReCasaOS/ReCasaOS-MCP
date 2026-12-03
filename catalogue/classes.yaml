@@ -401,3 +401,31 @@
 "GET /v1/users/{account}": secret # one account's record with e-mail, by sign-in name
 "PUT /v1/users/{id}/folders": never # decides which folders of the box an account reaches
 "PUT /v1/users/{id}/rights": danger # replaces the modules an account may view
+
+# --- files (v1) ---
+"DELETE /v1/batch": never # deletes files and folders, for good or to the trash
+"GET /v1/batch": never # downloads files or an archive as bytes
+"POST /v1/batch/task": never # copies or moves files; an existing name is replaced by default
+"DELETE /v1/batch/{id}/task": danger # cancels a running copy or move half-way
+"GET /v1/file": never # downloads a file as bytes
+"POST /v1/file": never # creates an empty file
+"PUT /v1/file": never # writes new content over a file
+"GET /v1/file/content": never # returns file content
+"PUT /v1/file/name": never # renames or moves a file or folder
+"GET /v1/file/peers": secret # lists devices with their IP address
+"GET /v1/file/roots": read # the folders the file manager is held to
+"GET /v1/file/search": secret # file and folder names found by search
+"DELETE /v1/file/trash": danger # erases trash items for good
+"GET /v1/file/trash": secret # names and original paths of trashed files
+"DELETE /v1/file/trash/all": danger # empties the whole trash for good
+"POST /v1/file/trash/restore": danger # puts trash items back, may create folders
+"GET /v1/file/upload": never # upload chunk check, also creates folders
+"POST /v1/file/upload": never # multipart upload
+"GET /v1/file/ws": never # websocket
+"GET /v1/folder": secret # lists the names of the files and folders in a folder
+"POST /v1/folder": danger # creates a folder
+"GET /v1/folder/count": secret # counts the entries of a folder
+"PUT /v1/folder/name": never # renames or moves a file or folder
+"GET /v1/folder/size": secret # size of a file or folder
+"GET /v1/image": never # serves a picture or thumbnail as bytes
+"GET /v3/file": never # downloads a file as bytes, token in the query
