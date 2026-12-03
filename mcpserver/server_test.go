@@ -807,7 +807,7 @@ func TestStatusCountsActions(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if fmt.Sprint(got.Actions) != "map[change:2 danger:2 read:3 secret:1]" || got.Unclassified != 55 || got.Tokens != 1 { // 55 = the fixture's /unknown + the 54 embedded system actions its testClasses leaves out
+	if fmt.Sprint(got.Actions) != "map[change:2 danger:2 read:3 secret:1]" || got.Unclassified != 96 || got.Tokens != 1 { // 96 = the fixture's /unknown + the 54 embedded system actions and the 41 storage actions its testClasses leaves out
 		t.Fatalf("%s", rec.Body)
 	}
 }
