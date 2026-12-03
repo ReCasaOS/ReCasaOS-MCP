@@ -347,3 +347,25 @@
 "PUT /v1/share/guard/relay": danger # relay filtering and sharing this box's bans
 "GET /v1/share/guard/relay-refusals": secret # visitor addresses the relay refused
 "PUT /v1/share/name": never # claim the box's public name and accept the certificate terms
+
+# --- fleet (v1) ---
+"GET /v1/fleet": secret # fleet role, other boxes with names, addresses (a box's link can carry a credential) and state, relay and remote access
+"GET /v1/fleet/backups": secret # backup state of every box of the fleet, with names and last errors
+"POST /v1/fleet/boxes": never # adds a box and returns its one-time join code
+"DELETE /v1/fleet/boxes/{id}": danger # removes a box from the fleet and cuts it off
+"PATCH /v1/fleet/boxes/{id}": danger # renames a box or changes the dashboard link shown for it
+"POST /v1/fleet/boxes/{id}/code": never # gives a box a new join code and cuts its connection
+"DELETE /v1/fleet/boxes/{id}/relay/*": never # forwards a call to another box
+"GET /v1/fleet/boxes/{id}/relay/*": never # forwards a call to another box
+"PATCH /v1/fleet/boxes/{id}/relay/*": never # forwards a call to another box
+"POST /v1/fleet/boxes/{id}/relay/*": never # forwards a call to another box
+"PUT /v1/fleet/boxes/{id}/relay/*": never # forwards a call to another box
+"PUT /v1/fleet/master": never # makes this box a master at a relay or an address the caller names, or stops it
+"DELETE /v1/fleet/member": danger # leaves the fleet, the master loses this box
+"PUT /v1/fleet/member": never # joins a fleet with a join code
+"PUT /v1/fleet/relay": never # moves the master to a relay the caller names
+"GET /v1/fleet/remote": secret # phones, PCs and boxes on the private network with addresses
+"PUT /v1/fleet/remote": never # turns remote access on at a relay the caller names, or off
+"POST /v1/fleet/remote/devices": never # adds a phone or PC and returns its one-time code
+"DELETE /v1/fleet/remote/devices/{id}": danger # removes a phone or PC from remote access
+"GET /v1/fleet/tunnel": never # websocket where other boxes connect to the master

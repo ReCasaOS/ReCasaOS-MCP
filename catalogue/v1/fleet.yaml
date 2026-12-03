@@ -1,0 +1,174 @@
+openapi: 3.0.3
+info:
+  title: Fleet (v1)
+  version: '1'
+servers:
+  - url: /v1
+paths:
+  /fleet:
+    get:
+      operationId: getFleet
+      summary: Show this box's fleet role (none, master or member) and the state of the other boxes, the relay and remote access.
+      description: Lists the other boxes with their names, addresses, online state and versions, the relay address and this box's address on the private network, and the master address if this box is a member. A box's url is the link the owner typed for it and may carry a user name and password.
+      responses:
+        '200': {description: "The role, the boxes of the fleet if this box is a master, the master if it is a member, the relay and the remote access state."}
+  /fleet/backups:
+    get:
+      operationId: getFleetBackups
+      summary: Show the state of the backups of the other boxes of the fleet, as the master last saw them.
+      description: Only on a master (409 otherwise). Answers from the master's saved snapshots and asks no box.
+      responses:
+        '200': {description: "Per box: online, stale, problems and each app-to-destination backup with its last run and last error; whether a fleet alert would be sent; how often boxes are read."}
+  /fleet/boxes:
+    post:
+      operationId: addFleetBox
+      summary: Add another box to the fleet and get the one-time join code it must be given.
+      description: The answer holds the join code, which is a way into the fleet and is shown only once. Only on a master (409 otherwise). With self true, the box enrols itself and replaces any earlier self box.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string, description: "Display name of the box; required, must not be blank."}
+                url: {type: string, description: "Optional http(s) address of the box's own dashboard; empty for none."}
+                self: {type: boolean, description: "True enrols this box itself; absent means false (another box)."}
+      responses:
+        '200': {description: "The new box (id, name, url, self) and its join code (a secret, shown once)."}
+  /fleet/boxes/{id}:
+    delete:
+      operationId: removeFleetBox
+      summary: Remove another box from the fleet; the master stops seeing it and its key stops working.
+      description: Closes the box's connection, forgets its backup state and takes it off the relay's private network. The box has to be added again with a new code to come back.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}, description: "Id of the box in the fleet."}
+      responses:
+        '200': {description: "The fleet status after the removal; 404 if no such box, 409 if this box is not a master."}
+    patch:
+      operationId: updateFleetBox
+      summary: Rename another box of the fleet or change the dashboard link shown for it.
+      description: Both fields are optional; a field left out is not changed. An empty url clears the link. The url becomes the "Open" button of the box's card in the dashboard, so it can send whoever clicks it to any http(s) site.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}, description: "Id of the box in the fleet."}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string, description: "New display name; must not be blank."}
+                url: {type: string, description: "New http(s) dashboard address of the box; empty string removes it."}
+      responses:
+        '200': {description: "The fleet status after the change; 404 if no such box, 409 if this box is not a master."}
+  /fleet/boxes/{id}/code:
+    post:
+      operationId: renewFleetBoxCode
+      summary: Give another box a fresh join code; the box's old key stops working and its connection is cut.
+      description: The answer holds the new join code, a way into the fleet, shown only once.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}, description: "Id of the box in the fleet."}
+      responses:
+        '200': {description: "The new join code of the box (a secret, shown once)."}
+  /fleet/master:
+    put:
+      operationId: setFleetMaster
+      summary: Make this box the master of a fleet of other boxes, or stop being the master.
+      description: "enabled true needs exactly one of relay (a relay address; the official relay is only used if you name it) or address (advanced mode: the https address other boxes use to reach this master); both or neither is a 400. enabled left out means false: the master is turned off, every box is forgotten, every connection closed, and over a relay the fleet is deleted there and this box leaves its private network. Turning on changes who the other boxes must trust: codes made afterwards point at this master."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: {type: boolean, description: "True turns the master on; false or absent turns it off and forgets all boxes."}
+                relay: {type: string, description: "Relay address (https) to run the fleet over; used when enabling."}
+                address: {type: string, description: "Advanced mode: https address of this master; used when enabling, not with relay."}
+      responses:
+        '200': {description: "The fleet status after the change."}
+  /fleet/member:
+    delete:
+      operationId: leaveFleet
+      summary: Leave the fleet this box belongs to; the master loses sight and control of this box.
+      description: Closes the connection to the master, forgets the master and leaves the relay's private network. Over a relay, apps this box shares publicly are unpublished and its public name is released. The box has to be given a new code to rejoin.
+      responses:
+        '200': {description: "The fleet status after leaving."}
+    put:
+      operationId: joinFleet
+      summary: Join a fleet with the join code given by its master, making this box a member.
+      description: Takes the join code, a secret. The master then sees this box and can act on it. If this box has remote access, the answer is 409 unless leave_remote is true, which turns remote access off and cuts every phone and PC. A master cannot join.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string, description: "The join code pasted from the master."}
+                leave_remote: {type: boolean, description: "True confirms that joining turns this box's remote access off; absent means false."}
+      responses:
+        '200': {description: "The fleet status after joining."}
+  /fleet/relay:
+    put:
+      operationId: changeFleetRelay
+      summary: Move the master to another relay, which makes a new fleet there.
+      description: Only on a master over a relay. A new fleet is created at the given relay, this box moves to its private network, the old fleet is deleted, and every other box needs a new code before it can follow (their old codes stop working). A relay run by someone else holds the fleet's credentials.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [relay]
+              properties:
+                relay: {type: string, description: "Address of the new relay (https); required, non-empty."}
+      responses:
+        '200': {description: "The fleet status after the change."}
+  /fleet/remote:
+    get:
+      operationId: getFleetRemoteAccess
+      summary: "Show remote access: the devices (phones and PCs) on the private network and, on a master, the other boxes' addresses."
+      description: Asks the relay, which limits such calls (60 an hour per address); do not poll.
+      responses:
+        '200': {description: "The relay, this box's private address, the devices (id, name, address, online, last seen) and, on a master, each box with its private address and dashboard link."}
+    put:
+      operationId: setFleetRemoteAccess
+      summary: Turn remote access (phones and PCs reaching this box from outside) on or off.
+      description: "enabled left out means false: remote access is turned off, the remote fleet is deleted at the relay, this box leaves the private network, and every phone and PC loses access. enabled true with relay empty uses the official relay; a relay run by someone else holds the credentials of the network. Refused on a member, on an advanced-mode master, and off is refused on a master (disable the master instead)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: {type: boolean, description: "True turns remote access on; false or absent turns it off and cuts every device."}
+                relay: {type: string, description: "Relay address (https); empty or absent means the official relay; used when enabling."}
+      responses:
+        '200': {description: "The fleet status after the change."}
+  /fleet/remote/devices:
+    post:
+      operationId: addFleetRemoteDevice
+      summary: Add a phone or PC to remote access and get the one-time code it joins with.
+      description: The answer holds a one-time code, a way into the box's network, with its expiry. Needs remote access on, or a master over a relay.
+      responses:
+        '200': {description: "The device code (a secret) and when it expires."}
+  /fleet/remote/devices/{id}:
+    delete:
+      operationId: removeFleetRemoteDevice
+      summary: Take a phone or PC off remote access; it can no longer reach the box from outside.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, pattern: '^[0-9]+$'}, description: "Id of the device, as listed by the remote access view; digits only."}
+      responses:
+        '200': {description: "Success with no data."}
+  /fleet/tunnel:
+    get:
+      operationId: openFleetTunnel
+      summary: The websocket other boxes keep open to this master; not a call for an assistant.
+      description: A websocket upgrade authorised by a box's key in the Authorization header. It is not offered.
+      responses:
+        '200': {description: "A websocket, not a JSON answer."}

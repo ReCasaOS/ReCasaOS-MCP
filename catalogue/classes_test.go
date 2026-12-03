@@ -188,6 +188,9 @@ func TestSourcesAreTheSevenDescriptions(t *testing.T) {
 // Actions known to answer with a secret (or to take one): never plain reads.
 func TestKnownSecretsAreNotRead(t *testing.T) {
 	known := []string{
+		"GET /v1/fleet",
+		"GET /v1/fleet/backups",
+		"GET /v1/fleet/remote",
 		"GET /v1/samba/connections",
 		"GET /v1/share",
 		"GET /v1/share/guard",
@@ -247,7 +250,7 @@ func TestKnownSecretsAreNotRead(t *testing.T) {
 // the box's and the embedded ones alike. 186 are described by the box, 57 by v1/system.yaml.
 func TestClassCounts(t *testing.T) {
 	want := map[catalogue.Class]int{
-		catalogue.Read: 90, catalogue.Secret: 42, catalogue.Change: 74, catalogue.Danger: 79, catalogue.Never: 30,
+		catalogue.Read: 90, catalogue.Secret: 45, catalogue.Change: 74, catalogue.Danger: 83, catalogue.Never: 38,
 	}
 	got := map[catalogue.Class]int{}
 	classes := catalogue.Classes()
@@ -323,6 +326,42 @@ func TestSharingThatExposesIsDanger(t *testing.T) {
 	} {
 		if classes[id] != catalogue.Never {
 			t.Errorf("%s is %q, want never", id, classes[id])
+		}
+	}
+}
+
+// The relay to another box forwards calls with the master's authority, a join or pairing
+// code is a way in, and a relay or master address named by the caller is one too: none is
+// offered. What cuts a box or a device off is danger.
+func TestFleetHandsOverNothing(t *testing.T) {
+	classes := catalogue.Classes()
+	for _, id := range []string{
+		"GET /v1/fleet/boxes/{id}/relay/*",
+		"POST /v1/fleet/boxes/{id}/relay/*",
+		"PUT /v1/fleet/boxes/{id}/relay/*",
+		"PATCH /v1/fleet/boxes/{id}/relay/*",
+		"DELETE /v1/fleet/boxes/{id}/relay/*",
+		"GET /v1/fleet/tunnel",
+		"POST /v1/fleet/boxes",
+		"POST /v1/fleet/boxes/{id}/code",
+		"POST /v1/fleet/remote/devices",
+		"PUT /v1/fleet/member",
+		"PUT /v1/fleet/master",
+		"PUT /v1/fleet/relay",
+		"PUT /v1/fleet/remote",
+	} {
+		if classes[id] != catalogue.Never {
+			t.Errorf("%s is %q, want never", id, classes[id])
+		}
+	}
+	for _, id := range []string{
+		"DELETE /v1/fleet/member",
+		"DELETE /v1/fleet/boxes/{id}",
+		"PATCH /v1/fleet/boxes/{id}",
+		"DELETE /v1/fleet/remote/devices/{id}",
+	} {
+		if classes[id] != catalogue.Danger {
+			t.Errorf("%s is %q, want danger", id, classes[id])
 		}
 	}
 }
