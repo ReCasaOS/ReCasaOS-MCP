@@ -188,6 +188,12 @@ func TestSourcesAreTheSevenDescriptions(t *testing.T) {
 // Actions known to answer with a secret (or to take one): never plain reads.
 func TestKnownSecretsAreNotRead(t *testing.T) {
 	known := []string{
+		"GET /v1/samba/connections",
+		"GET /v1/share",
+		"GET /v1/share/guard",
+		"GET /v1/share/guard/bans",
+		"GET /v1/share/guard/events",
+		"GET /v1/share/guard/relay-refusals",
 		"GET /v1/cloud",
 		"GET /v1/disks/snapraid",
 		"GET /v1/container/{id}",
@@ -241,7 +247,7 @@ func TestKnownSecretsAreNotRead(t *testing.T) {
 // the box's and the embedded ones alike. 186 are described by the box, 57 by v1/system.yaml.
 func TestClassCounts(t *testing.T) {
 	want := map[catalogue.Class]int{
-		catalogue.Read: 87, catalogue.Secret: 36, catalogue.Change: 74, catalogue.Danger: 63, catalogue.Never: 24,
+		catalogue.Read: 90, catalogue.Secret: 42, catalogue.Change: 74, catalogue.Danger: 79, catalogue.Never: 30,
 	}
 	got := map[catalogue.Class]int{}
 	classes := catalogue.Classes()
@@ -277,6 +283,46 @@ func TestAReadThatContactsARemoteIsNotAPlainRead(t *testing.T) {
 	for id, c := range want {
 		if classes[id] != c {
 			t.Errorf("%s is %q, want %q", id, classes[id], c)
+		}
+	}
+}
+
+// Whatever opens the box more than before, or cuts someone off, goes through destroy;
+// whatever takes a password or hands back a way in for one person is offered to nobody.
+func TestSharingThatExposesIsDanger(t *testing.T) {
+	classes := catalogue.Classes()
+	for _, id := range []string{
+		"POST /v1/samba/shares",
+		"PUT /v1/samba/shares/{id}",
+		"DELETE /v1/samba/shares/{id}",
+		"DELETE /v1/samba/connections/{id}",
+		"DELETE /v1/samba/users/{username}",
+		"PUT /v1/samba/users/{username}/shares",
+		"PUT /v1/share/apps/{name}",
+		"DELETE /v1/share/apps",
+		"DELETE /v1/share/apps/{name}",
+		"PUT /v1/share/guard/protection",
+		"PUT /v1/share/guard/box",
+		"PUT /v1/share/guard/apps/{name}",
+		"PUT /v1/share/guard/relay",
+		"PUT /v1/share/guard/people/{id}",
+		"DELETE /v1/share/guard/people/{id}",
+		"DELETE /v1/share/guard/bans/{key}",
+	} {
+		if classes[id] != catalogue.Danger {
+			t.Errorf("%s is %q, want danger", id, classes[id])
+		}
+	}
+	for _, id := range []string{
+		"POST /v1/samba/connections",
+		"POST /v1/samba/users",
+		"PUT /v1/samba/users/{username}/password",
+		"POST /v1/share/guard/people",
+		"POST /v1/share/guard/people/{id}/code",
+		"PUT /v1/share/name",
+	} {
+		if classes[id] != catalogue.Never {
+			t.Errorf("%s is %q, want never", id, classes[id])
 		}
 	}
 }
