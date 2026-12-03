@@ -188,6 +188,8 @@ func TestSourcesAreTheSevenDescriptions(t *testing.T) {
 // Actions known to answer with a secret (or to take one): never plain reads.
 func TestKnownSecretsAreNotRead(t *testing.T) {
 	known := []string{
+		"GET /v1/sys/weather",
+		"GET /v1/container/docker-location",
 		"GET /v1/folder",
 		"GET /v1/folder/size",
 		"GET /v1/folder/count",
@@ -258,10 +260,10 @@ func TestKnownSecretsAreNotRead(t *testing.T) {
 }
 
 // A deliberate, visible edit is needed to change the class of any described action,
-// the box's and the embedded ones alike. 186 are described by the box, 57 by v1/system.yaml.
+// the box's and the embedded ones alike. 186 are described by the box, the others by the files of v1/.
 func TestClassCounts(t *testing.T) {
 	want := map[catalogue.Class]int{
-		catalogue.Read: 91, catalogue.Secret: 56, catalogue.Change: 74, catalogue.Danger: 94, catalogue.Never: 71,
+		catalogue.Read: 95, catalogue.Secret: 58, catalogue.Change: 77, catalogue.Danger: 100, catalogue.Never: 74,
 	}
 	got := map[catalogue.Class]int{}
 	classes := catalogue.Classes()
@@ -456,6 +458,40 @@ func TestFilesKeepTheirContent(t *testing.T) {
 	} {
 		if classes[id] != catalogue.Danger {
 			t.Errorf("%s is %q, want danger", id, classes[id])
+		}
+	}
+}
+
+// What stops the apps, moves or deletes Docker's data, changes the machine's power
+// settings or lets a module update by itself is danger; what the box's own services post
+// and the search that fetches an address are not offered.
+func TestTheRestStopsNothingByItself(t *testing.T) {
+	classes := catalogue.Classes()
+	for _, id := range []string{
+		"PUT /v1/container/archive/{id}",
+		"POST /v1/container/docker-location",
+		"DELETE /v1/container/docker-location/old",
+		"PUT /v1/sys/power-tuning",
+		"DELETE /v1/sys/power-tuning",
+		"PUT /v1/sys/modules/{name}/auto-update",
+	} {
+		if classes[id] != catalogue.Danger {
+			t.Errorf("%s is %q, want danger", id, classes[id])
+		}
+	}
+	for _, id := range []string{
+		"POST /v1/notify/{path}",
+		"POST /v1/notify/system_status",
+		"GET /v1/other/search",
+	} {
+		if classes[id] != catalogue.Never {
+			t.Errorf("%s is %q, want never", id, classes[id])
+		}
+	}
+	// reads that act or send what was typed outside the box are not plain reads
+	for _, id := range []string{"GET /v1/container/docker-location/check", "GET /v1/sys/weather/places"} {
+		if classes[id] != catalogue.Change {
+			t.Errorf("%s is %q, want change", id, classes[id])
 		}
 	}
 }

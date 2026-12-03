@@ -30,7 +30,7 @@ The tokens are kept across an update.
 | v0.1.0 | v0.5.192 | the apps, the backups, the virtual machines, merged storage, the vulnerability scan |
 | v0.2.0 | v0.5.193 | the system: its state and load, updates, modules, alerts, the upgrade of the operating system, restart and shutdown |
 | v0.3.0 | a release to come | the drives and the storage: disks, storages, RAID and Btrfs mirrors, SnapRAID, ZFS, LVM, disk sleep, USB and cloud drives; the folders shared on the network and the apps published outside, with their protection |
-| v0.4.0 | a release to come | the fleet: this box's role, the other boxes and their backups, remote access and its devices; Files: listing, searching, the trash, creating a folder; the accounts: who they are, what each may view and reach, what they saved |
+| v0.4.0 | a release to come | the fleet: this box's role, the other boxes and their backups, remote access and its devices; Files: listing, searching, the trash, creating a folder; Docker's data folder, the weather, the power savings, a module's automatic update; the accounts: who they are, what each may view and reach, what they saved |
 
 The **Modules** page shows the version that is installed, and the module gives it to an
 assistant when it connects.
@@ -88,15 +88,15 @@ dashboard: the box's own rules judge it.
 
 Each action of the box's API carries a class in [`catalogue/classes.yaml`](catalogue/classes.yaml),
 written after reading what the action does and what it answers. **An action without a class
-is not offered at all.** Today 386 actions are classed:
+is not offered at all.** Today 404 described actions are classed:
 
 | Class | Count | Meaning | Who gets it |
 |---|---|---|---|
-| `read` | 91 | only looks, and answers with nothing private | every token |
-| `secret` | 56 | reads something that can carry a secret | Everything |
-| `change` | 74 | alters the box | Everything |
-| `danger` | 94 | can lose data or lock someone out | Everything, through `destroy` |
-| `never` | 71 | not offered to any assistant | nobody |
+| `read` | 95 | only looks, and answers with nothing private | every token |
+| `secret` | 58 | reads something that can carry a secret | Everything |
+| `change` | 77 | alters the box | Everything |
+| `danger` | 100 | can lose data or lock someone out | Everything, through `destroy` |
+| `never` | 74 | not offered to any assistant | nobody |
 
 - **Offered:** the apps and their store, updates, logs and statistics; the backups, their
   schedules and destinations; the virtual machines; merged storage and mounts; the
@@ -135,9 +135,17 @@ is not offered at all.** Today 386 actions are classed:
   cancelling a copy or move in progress and creating a folder are `danger`. It cannot read
   or write the content of a file, upload or download, move, copy or rename, nor delete a
   file or a folder outside the trash or create a file: those are never offered.
-- **Not offered yet:** a few others
-  (23 routes, listed in [`catalogue/uncovered.txt`](catalogue/uncovered.txt)).
-  They come area by area.
+  The rest: a free port, the power savings and the cards of the modules can be read; where
+  Docker keeps its data and the weather of the dashboard only by an *Everything* token (the
+  first can quote app file names, the second carries the owner's place). Setting the
+  weather, looking up a place for it and checking a folder for Docker's data are changes.
+  Moving Docker's
+  data or deleting its old copy, archiving a container, turning power savings on or taking
+  them back, and letting a module update by itself are `danger`.
+- **Not described:** 13 routes that are not for an assistant, listed in
+  [`catalogue/uncovered.txt`](catalogue/uncovered.txt): the relays to another box and to
+  ZeroTier, a file download, the health probe and the module's own routes. The five routes
+  that write, try or preview an API widget are left out too.
 - **Never offered:** passwords, two-factor settings, the creation or deletion of accounts,
   cloud sign-ins, uploads and downloads of files, live streams, consoles and terminals, the SSH sign-in, and
   the module's own tokens.

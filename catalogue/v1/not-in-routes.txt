@@ -1,10 +1,15 @@
 # newer than the list of routes: embedded actions that testdata/routes.txt does not list yet (the list is older than the core)
 DELETE /v1/disks/raid/{name}/check
+DELETE /v1/sys/power-tuning
 GET /v1/disks/lvm
 GET /v1/disks/spindown
 GET /v1/file/search
 GET /v1/sys/feeds
+GET /v1/sys/modules/cards
+GET /v1/sys/power-tuning
 GET /v1/sys/update-channel
+GET /v1/sys/weather
+GET /v1/sys/weather/places
 GET /v1/sys/widgets
 GET /v1/sys/widgets/{id}/card
 POST /v1/cloud
@@ -15,5 +20,8 @@ POST /v1/users/current/sessions/end
 PUT /v1/disks/raid/{name}/schedule
 PUT /v1/disks/spindown
 PUT /v1/sys/feeds
+PUT /v1/sys/modules/{name}/auto-update
+PUT /v1/sys/power-tuning
 PUT /v1/sys/update-channel
+PUT /v1/sys/weather
 PUT /v1/users/{id}/folders

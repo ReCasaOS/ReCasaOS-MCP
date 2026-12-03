@@ -429,3 +429,25 @@
 "GET /v1/folder/size": secret # size of a file or folder
 "GET /v1/image": never # serves a picture or thumbnail as bytes
 "GET /v3/file": never # downloads a file as bytes, token in the query
+
+# --- other (v1) ---
+"PUT /v1/container/archive/{id}": danger # stop a container and rename it with _old, left stopped
+"GET /v1/container/docker-location": secret # where Docker's data is and how the last move went; a failure can quote app file names
+"POST /v1/container/docker-location": danger # move Docker's data; every app stops during the copy
+"GET /v1/container/docker-location/check": change # whether a folder can take Docker's data
+"DELETE /v1/container/docker-location/old": danger # delete the old Docker data a move left behind
+"POST /v1/notify/system_status": never # internal: the box's services store system status values
+"POST /v1/notify/{path}": never # internal: the box's services publish an event on the message bus
+"GET /v1/other/search": never # the box fetches an address the caller gives and returns it
+"GET /v1/port/": read # a free port on the box
+"GET /v1/port/state/{port}": read # whether a port is free or in use
+
+# --- system, newer routes (v1) ---
+"GET /v1/sys/modules/cards": read # installed running modules that can show a dashboard card
+"PUT /v1/sys/modules/{name}/auto-update": danger # lets the night install a third-party module's updates by itself
+"DELETE /v1/sys/power-tuning": danger # take back every power saving, restore earlier settings
+"GET /v1/sys/power-tuning": read # energy-saving settings offered and their state
+"PUT /v1/sys/power-tuning": danger # turn on energy savings that can sleep USB, ports, slow the CPU
+"GET /v1/sys/weather": secret # dashboard weather with the owner's place and coordinates
+"PUT /v1/sys/weather": change # set the dashboard weather switch, place and units
+"GET /v1/sys/weather/places": change # look up a place by name
