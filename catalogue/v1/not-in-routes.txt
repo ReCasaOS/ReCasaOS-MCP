@@ -10,7 +10,9 @@ POST /v1/cloud
 POST /v1/disks/lvm/extend
 POST /v1/disks/raid/{name}/check
 POST /v1/disks/raid/{name}/resync
+POST /v1/users/current/sessions/end
 PUT /v1/disks/raid/{name}/schedule
 PUT /v1/disks/spindown
 PUT /v1/sys/feeds
 PUT /v1/sys/update-channel
+PUT /v1/users/{id}/folders
