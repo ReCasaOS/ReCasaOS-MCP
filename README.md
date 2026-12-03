@@ -29,6 +29,7 @@ The tokens are kept across an update.
 |---|---|---|
 | v0.1.0 | v0.5.192 | the apps, the backups, the virtual machines, merged storage, the vulnerability scan |
 | v0.2.0 | v0.5.193 | the system: its state and load, updates, modules, alerts, the upgrade of the operating system, restart and shutdown |
+| v0.3.0 | a release to come | the drives and the storage: disks, storages, RAID and Btrfs mirrors, SnapRAID, ZFS, LVM, disk sleep, USB and cloud drives |
 
 The **Modules** page shows the version that is installed, and the module gives it to an
 assistant when it connects.
@@ -86,15 +87,15 @@ dashboard: the box's own rules judge it.
 
 Each action of the box's API carries a class in [`catalogue/classes.yaml`](catalogue/classes.yaml),
 written after reading what the action does and what it answers. **An action without a class
-is not offered at all.** Today 243 actions are classed:
+is not offered at all.** Today 284 actions are classed:
 
 | Class | Count | Meaning | Who gets it |
 |---|---|---|---|
-| `read` | 75 | only looks, and answers with nothing private | every token |
-| `secret` | 34 | reads something that can carry a secret | Everything |
-| `change` | 70 | alters the box | Everything |
-| `danger` | 43 | can lose data or lock someone out | Everything, through `destroy` |
-| `never` | 21 | not offered to any assistant | nobody |
+| `read` | 87 | only looks, and answers with nothing private | every token |
+| `secret` | 36 | reads something that can carry a secret | Everything |
+| `change` | 74 | alters the box | Everything |
+| `danger` | 63 | can lose data or lock someone out | Everything, through `destroy` |
+| `never` | 24 | not offered to any assistant | nobody |
 
 - **Offered:** the apps and their store, updates, logs and statistics; the backups, their
   schedules and destinations; the virtual machines; merged storage and mounts; the
@@ -104,8 +105,14 @@ is not offered at all.** Today 243 actions are classed:
   Shutdown, restart, every update, the install and removal of a module and each step of
   the operating system's upgrade that acts are `danger`: they go through `destroy`, and a
   *Read only* token neither finds nor runs them.
-- **Not offered yet:** the drives, the shares, the accounts,
-  Files and the fleet (154 routes, listed in [`catalogue/uncovered.txt`](catalogue/uncovered.txt)).
+  The drives and the storage: the disks and their health, the storages, RAID arrays and
+  Btrfs mirrors, SnapRAID, ZFS and LVM as the box shows them, disk sleep, USB drives and
+  the cloud drives that are mounted. Whatever can lose data or make it unreachable is
+  `danger`: formatting, making, changing or deleting an array, removing or unmounting a
+  storage, growing a volume, renaming a storage, turning USB auto-mount off, and setting up,
+  running or stopping SnapRAID.
+- **Not offered yet:** the shares, the accounts,
+  Files and the fleet (122 routes, listed in [`catalogue/uncovered.txt`](catalogue/uncovered.txt)).
   They come area by area.
 - **Never offered:** passwords, two-factor settings, the creation or deletion of accounts,
   cloud sign-ins, uploads and downloads of files, live streams, consoles and terminals, the SSH sign-in, and

@@ -1,0 +1,636 @@
+openapi: 3.0.3
+info:
+  title: Disks and storage (v1)
+  version: '1'
+servers:
+  - url: /v1
+paths:
+  /cloud:
+    get:
+      operationId: listCloudMounts
+      summary: The cloud drives (Google Drive, Dropbox, OneDrive) mounted on the box, with the account name of each.
+      responses:
+        '200':
+          description: List of mounted cloud drives, each with mount_point, fs (the remote's name), icon and name (the account address).
+    post:
+      operationId: addCloudDrive
+      summary: Adds a cloud drive from an OAuth token that rclone authorize produced; takes a token and an optional client secret.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [backend, token]
+              properties:
+                backend:
+                  type: string
+                  enum: [drive, dropbox, onedrive]
+                token:
+                  type: string
+                  description: The JSON that rclone authorize prints, with access_token, refresh_token and expiry.
+                parameters:
+                  type: object
+                  additionalProperties:
+                    type: string
+                  description: OneDrive only, drive_id and drive_type.
+                client_id:
+                  type: string
+                client_secret:
+                  type: string
+      responses:
+        '200':
+          description: The drive was added (or its token replaced) and mounted; name and mount_point come back.
+    delete:
+      operationId: deleteCloudMount
+      summary: Unmounts a cloud drive and deletes its saved sign-in; the cloud files stay, the sign-in must be redone.
+      description: The mount_point comes from `listCloudMounts` (a folder under /mnt). Apps that use that folder lose it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mount_point]
+              properties:
+                mount_point:
+                  type: string
+                  description: Folder of the mount, as listCloudMounts gives it, such as /mnt/name_google_drive_123.
+      responses:
+        '200':
+          description: Says success when the drive was unmounted and its configuration deleted.
+  /disks:
+    get:
+      operationId: listDisks
+      summary: The disks of the box with model, serial number, size, type, temperature, SMART health and partitions, and which are free to use.
+      description: Does not wake sleeping disks (SMART is read with the standby flag). Slow on a box with many disks.
+      responses:
+        '200':
+          description: Object with disks (all) and avail (disks free for a new storage).
+    delete:
+      operationId: unmountDisk
+      summary: Unmounts every storage of a disk, removes its mount folders and its shares; the files stay on the disk but are out of reach until it is mounted again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path:
+                  type: string
+                  description: Device path of the disk, starting with /dev/, such as /dev/sdb.
+      responses:
+        '200':
+          description: The device path comes back when the disk was unmounted.
+  /disks/lvm:
+    get:
+      operationId: getLvmOverview
+      summary: The LVM logical volumes of the box, each with the room its volume group has left and whether it can be extended.
+      description: A box without LVM answers with available false and a reason, not an error.
+      responses:
+        '200': {description: "Whether LVM is available and the list of logical volumes (path, group, size, free room, extendable or the reason it is not)."}
+  /disks/lvm/extend:
+    post:
+      operationId: extendLvmVolume
+      summary: Give a mounted ext2/3/4 logical volume all the free room of its volume group and grow its filesystem.
+      description: Blocks until lvextend and resize2fs end, which can take minutes (longer than the module's 60 seconds); if the call times out, read `getLvmOverview` to see whether the volume grew. The volume stays mounted. Call `getLvmOverview` first and use a volume whose extendable is true.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path:
+                  type: string
+                  description: Device path of the logical volume, as `getLvmOverview` gives it (starts with /dev/, for example /dev/mapper/vg-data).
+      responses:
+        '200': {description: "The logical volume as it is after the extension."}
+  /disks/raid:
+    get:
+      operationId: getRaidArrays
+      summary: The software RAID arrays and the Btrfs mirrors of the box, with their state, members and the progress of any check, rebuild or reshape.
+      description: Each entry has an engine, md (mdadm array) or btrfs (a Btrfs mirror, listed in the same shape; managed is false for one made outside ReCasaOS, which can be read but not changed). This is where the progress of the jobs started by the other RAID actions is read.
+      responses:
+        '200': {description: "List of arrays (name, path, level, state, disks, missing, size, action, progress, members)."}
+    post:
+      operationId: createRaidArray
+      summary: Make a RAID array or a Btrfs mirror out of blank disks and mount it as a new storage; the disks are erased.
+      description: Wipes the named disks, makes the array, formats it and mounts it as a storage called `name`. It blocks until all that is done (a format can exceed the module's 60 seconds); if the call times out, read `getRaidArrays` and the storage list before retrying. The array then synchronizes in the background; read `getRaidArrays` for progress. Only blank disks are accepted. `confirm` must repeat `name`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, confirm, level, disks]
+              properties:
+                name:
+                  type: string
+                  description: Name of the new storage; letters, digits and underscores, 16 at most.
+                confirm:
+                  type: string
+                  description: The name typed again; must equal `name`.
+                level:
+                  type: string
+                  enum: [raid0, raid1, raid5, raid6, raid10]
+                  description: With engine btrfs only raid1 is accepted. Minimum disks are 2 for raid0 and raid1, 3 for raid5, 4 for raid6 and raid10.
+                disks:
+                  type: array
+                  items: {type: string}
+                  description: Device paths of the blank disks (for example /dev/sdb).
+                engine:
+                  type: string
+                  enum: [md, btrfs]
+                  description: md (mdadm, the default when absent) or btrfs (a Btrfs mirror).
+                accept_data_loss:
+                  type: boolean
+                  description: Must be true for raid0, which loses everything when one disk fails.
+      responses:
+        '200': {description: "The new array."}
+  /disks/raid/{name}:
+    delete:
+      operationId: deleteRaidArray
+      summary: Delete a RAID array or Btrfs mirror and everything on it; its storage is unmounted and its disks are erased.
+      description: Refused (409) while the system, the merged storage or SnapRAID uses the array. `confirm` must repeat the array name. A Btrfs mirror not made by ReCasaOS is refused. Blocks until the disks are wiped.
+      parameters:
+        - {name: name, in: path, required: true, schema: {type: string}, description: "Array name as getRaidArrays gives it (md0, btrfs-1a2b3c4d)."}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm]
+              properties:
+                confirm:
+                  type: string
+                  description: The array name typed again; must equal the `name` in the path.
+      responses:
+        '200': {description: "The path of the deleted array."}
+  /disks/raid/{name}/check:
+    delete:
+      operationId: stopRaidCheck
+      summary: Stop the check running on a RAID array (md) or the scrub running on a Btrfs mirror.
+      description: Use it only while getRaidArrays shows the array's action as check (md) or scrub (Btrfs), and never while a mirror is being resynced.
+      parameters:
+        - {name: name, in: path, required: true, schema: {type: string}, description: "Array name as getRaidArrays gives it."}
+      responses:
+        '200': {description: "The array as it is after the stop."}
+    post:
+      operationId: startRaidCheck
+      summary: Start a check of a RAID array (md) or a scrub of a Btrfs mirror, which reads every disk to find damage.
+      description: Starts the job and answers at once; read `getRaidArrays` for progress and result. An md check only reads; a Btrfs scrub also rewrites a bad copy from the good one. Refused with 409 when the array is inactive.
+      parameters:
+        - {name: name, in: path, required: true, schema: {type: string}, description: "Array name as getRaidArrays gives it."}
+      responses:
+        '200': {description: "The array with its check running."}
+  /disks/raid/{name}/disks:
+    post:
+      operationId: addRaidDisk
+      summary: Wipe a blank disk and add it to a RAID array that lacks a disk (or to a Btrfs mirror); the disk is erased.
+      description: Starts the rebuild and answers; the rebuild goes on in the background, read `getRaidArrays` for progress. The call itself can take a while on a Btrfs mirror because the disk is wiped and partitioned first. Refused with 409 when the array is whole.
+      parameters:
+        - {name: name, in: path, required: true, schema: {type: string}, description: "Array name as getRaidArrays gives it."}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path, confirm]
+              properties:
+                path:
+                  type: string
+                  description: Device path of the blank disk, for example /dev/sdd.
+                confirm:
+                  type: string
+                  description: The disk name typed again without /dev/ (sdd for /dev/sdd).
+      responses:
+        '200': {description: "The array after the disk was added."}
+  /disks/raid/{name}/disks/{member}:
+    delete:
+      operationId: removeRaidMember
+      summary: Take a failed member out of a RAID array, or a disk (or the missing one) out of a Btrfs mirror.
+      description: For an md array only a member whose state is faulty is accepted. For a Btrfs mirror the data is moved off the disk in the background, at least two disks stay, and the answer comes at once; read `getRaidArrays` for progress.
+      parameters:
+        - {name: name, in: path, required: true, schema: {type: string}, description: "Array name as getRaidArrays gives it."}
+        - {name: member, in: path, required: true, schema: {type: string}, description: "Member name as getRaidArrays gives it (for example sdc1); `missing` for the gone disk of a Btrfs mirror."}
+      responses:
+        '200': {description: "The array after the request."}
+  /disks/raid/{name}/filesystem:
+    post:
+      operationId: growRaidFilesystem
+      summary: Make the filesystem of a RAID array take all the room the array has, for example after a level change.
+      description: Only ext2, ext3 and ext4, and only when the array is healthy and idle (409 otherwise). Blocks until resize2fs ends, which can take long on a large array. A Btrfs mirror is refused (it grows by itself).
+      parameters:
+        - {name: name, in: path, required: true, schema: {type: string}, description: "Array name as getRaidArrays gives it."}
+      responses:
+        '200': {description: "The array after the filesystem was grown."}
+  /disks/raid/{name}/level:
+    post:
+      operationId: changeRaidLevel
+      summary: Change a RAID 1 array to a RAID 5 by adding a blank third disk (erased); a RAID 1 of three disks gives up its last disk for it.
+      description: Answers once the reshape has started; it goes on in the background for as long as the disks take, and the array reads reshaping in `getRaidArrays`. Afterwards call `growRaidFilesystem`. RAID 5 is the only level offered, and a Btrfs mirror is refused. The array must be healthy and idle.
+      parameters:
+        - {name: name, in: path, required: true, schema: {type: string}, description: "Array name as getRaidArrays gives it."}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [level, path, confirm]
+              properties:
+                level:
+                  type: string
+                  enum: [raid5]
+                path:
+                  type: string
+                  description: Device path of the disk to use as third disk, for example /dev/sdd. For a RAID 1 of three disks it must be the disk of the last member.
+                confirm:
+                  type: string
+                  description: The disk name typed again without /dev/ (sdd for /dev/sdd).
+      responses:
+        '200': {description: "The array with its reshape started."}
+  /disks/raid/{name}/resync:
+    post:
+      operationId: resyncRaidMirror
+      summary: Bring a Btrfs mirror back to two copies of everything once all its disks are present again.
+      description: Starts a scrub then a balance in the background and answers at once; read `getRaidArrays` for progress. Only for a Btrfs mirror made by ReCasaOS that is degraded with no disk missing (400 for an md array, 409 for a whole mirror).
+      parameters:
+        - {name: name, in: path, required: true, schema: {type: string}, description: "Name of the Btrfs mirror as getRaidArrays gives it (btrfs-xxxxxxxx)."}
+      responses:
+        '200': {description: "The mirror with its resync started."}
+  /disks/raid/{name}/schedule:
+    put:
+      operationId: setRaidScrubHour
+      summary: Set the hour of the monthly scrub of a Btrfs mirror.
+      parameters:
+        - {name: name, in: path, required: true, schema: {type: string}, description: "Name of the Btrfs mirror as getRaidArrays gives it (btrfs-xxxxxxxx)."}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hour]
+              properties:
+                hour:
+                  type: integer
+                  minimum: 0
+                  maximum: 23
+                  description: Hour of the day, 0 to 23.
+      responses:
+        '200': {description: "The mirror with its new scrub hour."}
+  /disks/size:
+    get:
+      operationId: getDiskSize
+      summary: Free and used space, in bytes, of the filesystem that holds a path.
+      parameters:
+        - name: path
+          in: query
+          required: true
+          schema:
+            type: string
+          description: A path on the box, such as a storage's mount point.
+      responses:
+        '200':
+          description: Object with path, free and used in bytes.
+  /disks/snapraid:
+    delete:
+      operationId: deleteSnapraidConfig
+      summary: Turn SnapRAID protection off by forgetting its setup; the parity files stay on the parity disks.
+      description: Refused with 409 while a SnapRAID action is at work.
+      responses:
+        '200': {description: "Confirmation only."}
+    get:
+      operationId: getSnapraidStatus
+      summary: How SnapRAID stands - whether it is set up, its disks, the action at work and how each action ended last time.
+      responses:
+        '200': {description: "Installed, configured, config (data disks, parity, thresholds), running job with percent, last result of each action, disks not mounted where they should be."}
+    put:
+      operationId: setSnapraidConfig
+      summary: Set up SnapRAID protection, or change its data and parity disks, schedule and removed-files threshold.
+      description: Nothing is written to the disks yet; the first sync does it. Installs the snapraid package with apt if the box lacks it. Name the data disks either by `pool` (a merged storage's mount point) or by `data` (list of mount points); one or two parity disks are needed, each a mounted storage of its own on a different device. Refused with 409 while an action is at work.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [parity]
+              properties:
+                pool:
+                  type: string
+                  description: Mount point of a merged storage; its disks become the data disks. Wins over `data` when present.
+                data:
+                  type: array
+                  items: {type: string}
+                  description: Mount points of the data disks, when `pool` is not given.
+                parity:
+                  type: array
+                  minItems: 1
+                  maxItems: 2
+                  items: {type: string}
+                  description: Mount points of the one or two parity disks.
+                max_removed:
+                  type: integer
+                  minimum: 0
+                  description: Number of removed files a sync accepts without being told to go on; 40 when absent.
+                hour:
+                  type: integer
+                  minimum: -1
+                  maximum: 23
+                  description: Hour of the daily sync, 0 to 23, or -1 for never; 3 when absent.
+      responses:
+        '200': {description: "The configuration as kept (named data disks d1, d2..., parity, thresholds)."}
+  /disks/snapraid/job:
+    delete:
+      operationId: stopSnapraidJob
+      summary: Stop the SnapRAID action at work; SnapRAID saves where it was and a later sync takes up from there.
+      description: 404 when nothing is at work.
+      responses:
+        '200': {description: "Confirmation only."}
+  /disks/snapraid/{action}:
+    post:
+      operationId: runSnapraidAction
+      summary: Start a SnapRAID action - diff, sync, scrub or fix; fix puts files back as they were at the last sync, over newer versions.
+      description: Starts the action in the background and answers at once (HTTP 202); read `getSnapraidStatus` for progress and result. One action at a time (409 while one is at work). diff only compares (writes nothing to the disks); sync writes the parity and is the action that protects new files; scrub reads the disks and parity back to find rot; fix writes - it puts files back as they were at the last sync, over what was written since. A body is optional except for fix.
+      parameters:
+        - {name: action, in: path, required: true, schema: {type: string, enum: [diff, sync, scrub, fix]}, description: "The action to run."}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                force:
+                  type: boolean
+                  description: sync only. Go on although more files than the threshold were removed since the last sync.
+                force_empty:
+                  type: boolean
+                  description: sync only. Go past SnapRAID's refusal of a data disk that lost all its files; allowed only after that refusal and with `confirm`.
+                full:
+                  type: boolean
+                  description: scrub only. Read all the array, not only the oldest slice of it.
+                disk:
+                  type: string
+                  description: fix only. Name of the one data disk to fix (d1, d2...); empty for all.
+                confirm:
+                  type: string
+                  description: "fix: the disk name typed again (same as `disk`), or all when `disk` is empty. sync with force_empty: the disks SnapRAID named, comma separated."
+      responses:
+        '202': {description: "The job started: action, start time, percent."}
+  /disks/spindown:
+    get:
+      operationId: getSpindown
+      summary: The disk sleep setting, each hard disk with its sleep time and whether it is asleep now.
+      responses:
+        '200':
+          description: The setting, the choices of minutes, the hard disks with their state, and whether hdparm is installed.
+    put:
+      operationId: setSpindown
+      summary: Sets whether idle hard disks go to sleep and after how many minutes, for all disks or one by one.
+      description: Turning it on installs hdparm if the box lacks it. SSDs, NVMe drives, USB sticks and card readers are never put to sleep. A sleeping disk wakes by itself when read.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled, minutes]
+              properties:
+                enabled:
+                  type: boolean
+                minutes:
+                  type: integer
+                  enum: [15, 30, 60, 120, 180]
+                  description: Idle time before sleep, for every disk without its own time; required even when disabled.
+                disks:
+                  type: object
+                  additionalProperties:
+                    type: integer
+                    enum: [0, 15, 30, 60, 120, 180]
+                  description: Time of one disk by its name under /dev/disk/by-id (from getSpindown); 0 means that disk never sleeps. At most 64.
+      responses:
+        '200':
+          description: The setting as kept, in the same shape as getSpindown.
+  /disks/unreadable:
+    get:
+      operationId: listUnreadableMounts
+      summary: Mounts the box cannot read, such as a dead network share, each with its complaint.
+      responses:
+        '200':
+          description: List of mount_point and error; empty on a healthy box.
+  /disks/usb:
+    get:
+      operationId: listUsbDisks
+      summary: The USB drives plugged into the box with model, size, free space and mounted folders.
+      responses:
+        '200':
+          description: List of USB drives, each with its mounted folders.
+    delete:
+      operationId: ejectUsbDisk
+      summary: Force-unmounts the folder of a USB drive so it can be unplugged; what apps still read from it is cut.
+      description: Give only a mount_point that listUsbDisks lists. A storage is removed with removeStorage, never with this action.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mount_point]
+              properties:
+                mount_point:
+                  type: string
+                  description: Mounted folder of the USB drive, as listUsbDisks gives it, such as /media/My_Passport.
+      responses:
+        '200':
+          description: The mount point comes back when the drive was unmounted.
+  /disks/zfs:
+    get:
+      operationId: getZfsOverview
+      summary: The ZFS pools and datasets of the box, read only.
+      description: A box without ZFS answers with available false and a reason, not an error. The answer is kept a few seconds; it can be marked stale or busy when ZFS commands are stuck.
+      responses:
+        '200': {description: "Availability, pools (size, free, health, devices) and datasets (used, available, mountpoint, quota, key status)."}
+  /disks/zfs/io:
+    get:
+      operationId: getZfsIo
+      summary: The read and write counters of every ZFS pool since it was imported.
+      description: The rate is the difference between two readings.
+      responses:
+        '200': {description: "For each pool: read and written bytes, read and write operations, and the time of the reading."}
+  /disks/zfs/snapshots:
+    get:
+      operationId: listZfsSnapshots
+      summary: The snapshots of one ZFS dataset, newest first.
+      description: The dataset must be one `getZfsOverview` lists (404 otherwise); the list is cut at a limit and says so when truncated.
+      parameters:
+        - {name: dataset, in: query, required: true, schema: {type: string}, description: "Dataset name as getZfsOverview gives it, for example tank/data."}
+      responses:
+        '200': {description: "The dataset name, its snapshots (name, used, referenced, written, creation time) and whether the list was truncated."}
+  /driver:
+    get:
+      operationId: listCloudDrivers
+      summary: The cloud services the box can sign in to (Google Drive, Dropbox, OneDrive), each with its sign-in address.
+      description: The sign-in addresses carry a value that authorizes the sign-in callback of this box; do not pass them on.
+      responses:
+        '200':
+          description: List of services with name, icon and auth_url.
+  /recover/{type}:
+    get:
+      operationId: cloudSignInCallback
+      summary: The way back of a cloud sign-in, called by the browser after the provider asked for consent.
+      parameters:
+        - name: type
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The service and the box's state, as GoogleDrive/state, Dropbox/state or Onedrive/state.
+        - name: code
+          in: query
+          required: false
+          schema:
+            type: string
+          description: The authorization code the provider gave.
+      responses:
+        '200':
+          description: A small HTML page saying whether the drive was added.
+  /storage:
+    get:
+      operationId: listStorages
+      summary: The storages of the box (disks and arrays), each with its volumes under children - their label, type, mount folder and space used.
+      description: The system storage is left out unless `system` is given. May read the label of a volume straight from the disk.
+      parameters:
+        - name: system
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Any non-empty value adds the system storage to the list.
+      responses:
+        '200':
+          description: List of storages, each with its volumes.
+    post:
+      operationId: addStorage
+      summary: Adds a disk as a storage, mounting it; with format true it first erases the whole disk and makes one new ext4 partition.
+      description: With format true everything on the disk is lost, and a disk in use is refused (system, mounted elsewhere, array, volume group, pool, encrypted). With format false nothing is erased, and every partition of the disk that holds a known filesystem and is not mounted yet is mounted under /media; use it only on a disk listDisks gives in avail, or one whose storages were removed. The call waits until the work is done, which can take longer than a minute on a big disk.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path:
+                  type: string
+                  description: Device path of the whole disk, starting with /dev/, as listDisks gives it.
+                name:
+                  type: string
+                  description: Start of the mount folder name under /media; the box adds the label and model. Empty gives Storage_<device>.
+                format:
+                  type: boolean
+                  description: true erases the disk and creates one ext4 partition; false (the default) mounts what is already there.
+      responses:
+        '200':
+          description: Success, or a message naming the partitions that could not be mounted.
+    put:
+      operationId: formatStorage
+      summary: Erases a storage and makes a new empty ext4 filesystem on it, then mounts it again.
+      description: Everything on that storage is lost. The call waits until the format and the mount are done, which can take longer than a minute. Refused for the system, a swap, an array member, a SnapRAID or merged storage. Pass the same `volume` as the current mount folder to keep the folder; left out, the folder name is computed again and may change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path:
+                  type: string
+                  description: Device path of the volume to erase, the path of the entry under children in listStorages (the partition, or the disk if it has none).
+                volume:
+                  type: string
+                  description: The current mount folder of that volume, exactly as listStorages gives it in mount_point (a folder under /media). Never another folder. Left out, a folder name is computed and may differ from the old one.
+      responses:
+        '200':
+          description: Success when the storage was formatted, mounted and recorded.
+    delete:
+      operationId: removeStorage
+      summary: Unmounts a storage and removes its mount folder and record; the files stay on the disk but are out of reach.
+      description: Apps and shares that use the storage lose it. Refused for a storage SnapRAID uses or one mounted outside /media and /mnt.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path, volume]
+              properties:
+                path:
+                  type: string
+                  description: Device path of the volume, the path of the entry under children in listStorages (such as /dev/sdb1), not the disk's. With a disk's path every storage on that disk is unmounted.
+                volume:
+                  type: string
+                  description: The mount folder of that same volume, mount_point of the same entry.
+      responses:
+        '200':
+          description: Success when the storage was unmounted.
+  /storage/rename:
+    put:
+      operationId: renameStorage
+      summary: Changes the name (filesystem label) of an ext2, ext3 or ext4 storage; its files and mount folder do not change.
+      description: Do not rename a volume whose persisted_in is fstab unless its line in /etc/fstab names it by UUID; one named by LABEL= would not mount at the next start.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path, name]
+              properties:
+                path:
+                  type: string
+                  description: Device path of the storage, starting with /dev/.
+                name:
+                  type: string
+                  maxLength: 16
+                  pattern: '^[A-Za-z0-9_]+$'
+                  description: New name, letters, digits and underscores only.
+      responses:
+        '200':
+          description: Success when the label was changed.
+  /usb/usb-auto-mount:
+    get:
+      operationId: getUsbAutoMount
+      summary: Whether USB drives are mounted automatically when plugged in.
+      responses:
+        '200':
+          description: The data field is "True" or "False".
+    put:
+      operationId: setUsbAutoMount
+      summary: Turns the automatic mounting of USB drives on or off; turning it off can also unmount the removable drives that are mounted and not in use.
+      description: Send state "on" or "off". Turning it off stops the mounting service, which can unmount the removable drives as it stops; the files stay on the drives. A drive plugged in later is not mounted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [state]
+              properties:
+                state:
+                  type: string
+                  enum: ['on', 'off']
+                  description: on or off. Always send one of the two; a missing or misspelt value counts as off.
+      responses:
+        '200':
+          description: Success when the setting was kept.

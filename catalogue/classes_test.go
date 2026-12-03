@@ -188,6 +188,8 @@ func TestSourcesAreTheSevenDescriptions(t *testing.T) {
 // Actions known to answer with a secret (or to take one): never plain reads.
 func TestKnownSecretsAreNotRead(t *testing.T) {
 	known := []string{
+		"GET /v1/cloud",
+		"GET /v1/disks/snapraid",
 		"GET /v1/container/{id}",
 		"GET /v1/container/{id}/compose",
 		"GET /v2/app_management/backup/destinations/{name}/restic/password",
@@ -239,7 +241,7 @@ func TestKnownSecretsAreNotRead(t *testing.T) {
 // the box's and the embedded ones alike. 186 are described by the box, 57 by v1/system.yaml.
 func TestClassCounts(t *testing.T) {
 	want := map[catalogue.Class]int{
-		catalogue.Read: 75, catalogue.Secret: 34, catalogue.Change: 70, catalogue.Danger: 43, catalogue.Never: 21,
+		catalogue.Read: 87, catalogue.Secret: 36, catalogue.Change: 74, catalogue.Danger: 63, catalogue.Never: 24,
 	}
 	got := map[catalogue.Class]int{}
 	classes := catalogue.Classes()
@@ -275,6 +277,42 @@ func TestAReadThatContactsARemoteIsNotAPlainRead(t *testing.T) {
 	for id, c := range want {
 		if classes[id] != c {
 			t.Errorf("%s is %q, want %q", id, classes[id], c)
+		}
+	}
+}
+
+// Whatever can lose data or make it unreachable goes through destroy.
+func TestStorageThatCanLoseDataIsDanger(t *testing.T) {
+	classes := catalogue.Classes()
+	for _, id := range []string{
+		"POST /v1/storage",
+		"PUT /v1/storage",
+		"DELETE /v1/storage",
+		"DELETE /v1/disks",
+		"DELETE /v1/disks/usb",
+		"DELETE /v1/cloud",
+		"POST /v1/disks/raid",
+		"DELETE /v1/disks/raid/{name}",
+		"POST /v1/disks/raid/{name}/disks",
+		"DELETE /v1/disks/raid/{name}/disks/{member}",
+		"POST /v1/disks/raid/{name}/level",
+		"POST /v1/disks/raid/{name}/filesystem",
+		"POST /v1/disks/lvm/extend",
+		"PUT /v1/disks/snapraid",
+		"DELETE /v1/disks/snapraid",
+		"DELETE /v1/disks/snapraid/job",
+		"POST /v1/disks/snapraid/{action}",
+		"PUT /v1/usb/usb-auto-mount",
+		"PUT /v1/storage/rename",
+		"DELETE /v1/disks/raid/{name}/check",
+	} {
+		if classes[id] != catalogue.Danger {
+			t.Errorf("%s is %q, want danger", id, classes[id])
+		}
+	}
+	for _, id := range []string{"GET /v1/recover/{type}", "POST /v1/cloud", "GET /v1/driver"} {
+		if classes[id] != catalogue.Never {
+			t.Errorf("%s is %q, want never", id, classes[id])
 		}
 	}
 }

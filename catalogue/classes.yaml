@@ -271,3 +271,46 @@
 "GET /v1/sys/widgets": secret # the dashboard's API widgets: the addresses the box reads and their recipes
 "GET /v1/sys/widgets/{id}/card": secret # one API widget's card (the box reads the address the owner set)
 "GET /v1/sys/wsssh": never # interactive SSH terminal websocket
+
+# --- storage (v1) ---
+"DELETE /v1/cloud": danger # unmount a cloud drive and delete its saved sign-in
+"GET /v1/cloud": secret # the cloud drives mounted on the box
+"POST /v1/cloud": never # adds a cloud drive from an OAuth token
+"DELETE /v1/disks": danger # unmount every storage of a disk and remove its mount folders and shares
+"GET /v1/disks": read # the disks with model, serial, size, temperature and SMART health
+"GET /v1/disks/lvm": read # LVM volumes and the room left in their groups
+"POST /v1/disks/lvm/extend": danger # grow a logical volume and its filesystem
+"GET /v1/disks/raid": read # RAID arrays and Btrfs mirrors with their state
+"POST /v1/disks/raid": danger # make an array from blank disks, erasing them
+"DELETE /v1/disks/raid/{name}": danger # delete an array and erase its disks
+"DELETE /v1/disks/raid/{name}/check": danger # stop what an array is doing: a check or a scrub
+"POST /v1/disks/raid/{name}/check": change # start a check or scrub of an array
+"POST /v1/disks/raid/{name}/disks": danger # erase a blank disk and add it to an array
+"DELETE /v1/disks/raid/{name}/disks/{member}": danger # take a member out of an array
+"POST /v1/disks/raid/{name}/filesystem": danger # grow the filesystem of an array
+"POST /v1/disks/raid/{name}/level": danger # change RAID 1 to RAID 5 with a third disk
+"POST /v1/disks/raid/{name}/resync": change # bring a Btrfs mirror back to two copies
+"PUT /v1/disks/raid/{name}/schedule": change # hour of a Btrfs mirror's monthly scrub
+"GET /v1/disks/size": read # free and used space of the filesystem that holds a path
+"DELETE /v1/disks/snapraid": danger # turn SnapRAID protection off
+"GET /v1/disks/snapraid": secret # SnapRAID state with the last output of its commands
+"PUT /v1/disks/snapraid": danger # set up or change SnapRAID disks
+"DELETE /v1/disks/snapraid/job": danger # stop the running SnapRAID action
+"POST /v1/disks/snapraid/{action}": danger # run SnapRAID diff, sync, scrub or fix
+"GET /v1/disks/spindown": read # the disk sleep setting and each hard disk's state
+"PUT /v1/disks/spindown": change # set when idle hard disks sleep
+"GET /v1/disks/unreadable": read # mounts the box cannot read
+"DELETE /v1/disks/usb": danger # force-unmount a USB drive
+"GET /v1/disks/usb": read # the USB drives plugged in
+"GET /v1/disks/zfs": read # ZFS pools and datasets
+"GET /v1/disks/zfs/io": read # ZFS pool read and write counters
+"GET /v1/disks/zfs/snapshots": read # snapshots of a ZFS dataset
+"GET /v1/driver": never # cloud sign-in addresses, which carry the callback key
+"GET /v1/recover/{type}": never # way back of a cloud sign-in, takes an OAuth code
+"DELETE /v1/storage": danger # unmount a storage and remove its mount folder and record
+"GET /v1/storage": read # the storages and their volumes
+"POST /v1/storage": danger # add a disk as a storage, can erase it
+"PUT /v1/storage": danger # erase a storage and make a new filesystem
+"PUT /v1/storage/rename": danger # change a storage's label; a volume mounted by its label would not mount at the next start
+"GET /v1/usb/usb-auto-mount": read # whether USB drives mount automatically
+"PUT /v1/usb/usb-auto-mount": danger # turn USB auto-mount on or off; off unmounts the removable drives
