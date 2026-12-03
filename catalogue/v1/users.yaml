@@ -1,0 +1,547 @@
+openapi: 3.0.3
+info:
+  title: Accounts (v1)
+  version: '1'
+servers:
+  - url: /v1
+paths:
+  /users:
+    get:
+      operationId: listAccounts
+      summary: 'List every account (user) of the box, that is who can sign in, with its role, whether two-factor is on, its rights and its folders.'
+      description: 'Administrator only. Passwords, two-factor secrets, recovery codes and e-mail addresses are not in the answer. The rights and folders shown are the stored ones; the administrator''s own entry normally shows none because the administrator passes everything by role.'
+      responses:
+        '200':
+          description: 'A list of accounts, each with id, username, role, totp_enabled, rights (names) and folders (path and write flag).'
+    post:
+      operationId: createAccount
+      summary: 'Create a new user account with a sign-in name and a password.'
+      description: 'Administrator only. The new account always has the role user, with no rights and no folders; a body that names a role is refused. Never offered to an assistant.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                  description: 'Sign-in name, must not be empty and must not already exist.'
+                password:
+                  type: string
+                  description: 'At least 6 characters.'
+      responses:
+        '200':
+          description: 'The account was created.'
+  /users/2fa/disable:
+    post:
+      operationId: disableTwoFactor
+      summary: Turn two-factor sign-in off for the current account (needs a current two-factor code or the account password).
+      description: Not offered to an assistant. Send exactly one of code or password; both or neither is refused. Ends the account's other sessions.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code:
+                  type: string
+                  description: A current two-factor code. Send this or password, not both.
+                password:
+                  type: string
+                  description: The account password. Send this or code, not both.
+      responses:
+        '200':
+          description: The answer of a sign-in, with a fresh session token pair.
+  /users/2fa/enable:
+    post:
+      operationId: enableTwoFactor
+      summary: Turn two-factor sign-in on for the current account by confirming a code from the authenticator app.
+      description: Not offered to an assistant. Answers once with the recovery codes and a new session token pair; the account's other sessions end.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code:
+                  type: string
+                  description: The six-digit code of the authenticator app.
+      responses:
+        '200':
+          description: The recovery codes (shown once) and a session token pair.
+  /users/2fa/setup:
+    post:
+      operationId: setupTwoFactor
+      summary: Start two-factor setup for the current account (needs the account password) and get the authenticator secret.
+      description: Not offered to an assistant. The answer holds the two-factor secret.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password:
+                  type: string
+                  description: The account password.
+      responses:
+        '200':
+          description: The two-factor secret and the otpauth address for the authenticator app.
+  /users/2fa/verify:
+    post:
+      operationId: verifyTwoFactorSignIn
+      summary: Finish a two-factor sign-in with a code or a recovery code and receive the session tokens.
+      description: Not offered to an assistant. Public route.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pre_auth_token]
+              properties:
+                pre_auth_token:
+                  type: string
+                  description: The temporary token returned by the sign-in step.
+                code:
+                  type: string
+                  description: A two-factor code. Send this or recovery_code, not both.
+                recovery_code:
+                  type: string
+                  description: A recovery code. Send this or code, not both.
+      responses:
+        '200':
+          description: The session tokens (access and refresh) and the account record.
+  /users/avatar:
+    get:
+      operationId: downloadCurrentAvatar
+      summary: Download the avatar picture of the current account.
+      description: Not offered to an assistant (binary file download).
+      responses:
+        '200':
+          description: The avatar image file, or the default avatar when none is set.
+    put:
+      operationId: uploadCurrentAvatar
+      summary: Set the avatar picture of the current account from a base64 PNG.
+      description: Not offered to an assistant (image upload). Replaces the account's avatar file.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  description: The image as base64, optionally prefixed with data:image/png;base64, (at most 16 million pixels).
+      responses:
+        '200':
+          description: The account record with its new avatar path.
+  /users/current:
+    get:
+      operationId: getCurrentAccount
+      summary: Show the current account (the one the assistant's token was created by) - its user name, role, e-mail, nickname, description, two-factor status and, for a non-administrator, its rights and folders.
+      description: The answer never holds the password hash, the two-factor secret, recovery codes or any token. It does hold the e-mail address. For an administrator the rights and folders lists are empty (an administrator passes by role).
+      responses:
+        '200':
+          description: The account record with rights and folders lists.
+    put:
+      operationId: updateCurrentAccountProfile
+      summary: Change the current account's profile - sign-in name, nickname, description and e-mail.
+      description: |
+        Every field is optional and a field that is absent or empty is left as it is; there is no way to clear a field with this call. username changes the name the account signs in with: the old name stops working at once, for the owner too, and nobody is told. Any text is accepted (no check of length or characters), refused only when the name is taken. Send username only when the owner asked for that exact name. The role, the rights, the folders and the password cannot be changed by this call.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                  description: New sign-in name. Changes how the account signs in.
+                nickname:
+                  type: string
+                description:
+                  type: string
+                email:
+                  type: string
+      responses:
+        '200':
+          description: The updated account record.
+  /users/current/custom/{key}:
+    delete:
+      operationId: deleteCurrentAccountSetting
+      summary: 'Erase one saved setting of the current account (dashboard layout, wallpaper, favourites, or an apps stored value).'
+      description: Erases the whole stored value; it cannot be undone. The dashboard stores its layout and preferences under keys such as system, wallpaper, widgets_config, app_favorites, app_order, link, shortcut, vm_order and notFirstOpenMergerStorage. Fails if the key was never saved.
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The name the value was saved under.
+      responses:
+        '200':
+          description: Success, or an error when nothing was saved under that key.
+    get:
+      operationId: getCurrentAccountSetting
+      summary: 'Read one saved setting of the current account (dashboard layout, wallpaper, favourites, or an apps stored value).'
+      description: The content is whatever was saved under that key (the module cannot know it). The dashboard stores its layout and preferences under keys such as system, wallpaper, widgets_config, app_favorites, app_order, link, shortcut, vm_order and notFirstOpenMergerStorage. An unknown key answers with an empty value.
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The name the value was saved under.
+      responses:
+        '200':
+          description: The stored value (JSON when it is valid JSON, otherwise text).
+    post:
+      operationId: saveCurrentAccountSetting
+      summary: 'Save a setting of the current account (dashboard layout, wallpaper, favourites, or an apps stored value), replacing what was saved under that key.'
+      description: 'Never offered to an assistant: the dashboard acts on what is saved. The body is stored whole as the new value (10 MB at most) and REPLACES the previous value of that key; nothing is merged, and a call without a body erases the value.'
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The name to save the value under.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              description: Any JSON value; it is stored exactly as sent.
+      responses:
+        '200':
+          description: The value that was stored.
+  /users/current/image:
+    delete:
+      operationId: deleteCurrentAccountFile
+      summary: Delete one file in the current account's own folder (an uploaded wallpaper or avatar picture) by its path.
+      description: 'The path must be inside the account''s own folder, but any file there is accepted, not only pictures - this includes the files holding the account''s saved settings. The deletion cannot be undone. The administrators avatar and sign-in wallpaper are shown to every visitor of the sign-in page.'
+      parameters:
+        - name: path
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Full path of the file, as returned by an image upload.
+      responses:
+        '200':
+          description: Success, or an error when the file does not exist.
+  /users/current/image/{key}:
+    post:
+      operationId: uploadCurrentAccountImage
+      summary: Upload a picture (wallpaper or avatar) into the current account's folder.
+      description: Not offered to an assistant (multipart file upload).
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+          description: File name (without extension) to store the picture under.
+      responses:
+        '200':
+          description: The stored path and file name.
+    put:
+      operationId: copyCurrentAccountImage
+      summary: Set a picture of the current account (such as its wallpaper) by copying an image file already in its own folder.
+      description: 'Copies the image at path to the file named key plus the same extension, in the account''s own folder, overwriting any file with that name (key avatar overwrites the avatar picture). Both must be inside the account''s own folder; the file must be an image of at most 10 MB. key must differ from the source''s own name: copying a picture onto itself erases it and still answers success. A missing path, a file that does not exist, is not an image or is over 10 MB is refused with HTTP 200: read the `success` field of the answer (200 is done, anything else is the refusal). The administrators avatar and sign-in wallpaper are shown to every visitor of the sign-in page.'
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Name (without extension) of the target picture.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path:
+                  type: string
+                  description: Full path of the source image, inside the account's own folder.
+      responses:
+        '200':
+          description: The stored path, file name and the address to view it.
+  /users/current/password:
+    put:
+      operationId: changeCurrentAccountPassword
+      summary: Change the password of the current account (needs the old password).
+      description: Not offered to an assistant. Ends every other session of the account.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [old_password, password]
+              properties:
+                old_password:
+                  type: string
+                password:
+                  type: string
+                  description: The new password.
+      responses:
+        '200':
+          description: The answer of a sign-in, with a fresh session token pair.
+  /users/current/sessions/end:
+    post:
+      operationId: endCurrentAccountSessions
+      summary: Sign the current account out of every other session (needs the account password).
+      description: |
+        Not offered to an assistant. Refused without the password. Ends the account's sessions by invalidating its refresh tokens; the access token that made the call stays valid until it expires (three hours) and the answer carries a new token pair.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password:
+                  type: string
+                  description: The account password.
+      responses:
+        '200':
+          description: The answer of a sign-in, with a fresh session token pair.
+  /users/image:
+    get:
+      operationId: downloadAccountPicture
+      summary: Download a picture (avatar or wallpaper) stored in an account's folder, as shown on the sign-in page.
+      description: Not offered to an assistant (public binary file download).
+      parameters:
+        - name: path
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Full path of the picture inside an account folder.
+      responses:
+        '200':
+          description: The image file.
+  /users/internal/access-token:
+    post:
+      operationId: createInternalAccessToken
+      summary: 'Mint a short access token for an account, for the box''s own services only.'
+      description: 'Refused unless the caller is a service of this box (loopback plus the secret of this boot). Never offered to an assistant.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+                  description: 'Account id, positive.'
+      responses:
+        '200':
+          description: 'A short access token and its expiry.'
+  /users/login:
+    post:
+      operationId: signInUser
+      summary: Sign in with a user name and password.
+      description: Not offered to an assistant. Public route, rate limited. Answers with session tokens, or with a temporary token when two-factor is on.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: The session tokens (access and refresh) and the account record, or the temporary two-factor token.
+  /users/login-style:
+    put:
+      operationId: setLoginPageStyle
+      summary: Choose which of the two sign-in pages (classic or beta) the whole box shows to everybody.
+      description: Administrators only. The choice is kept for the whole box and is what every visitor sees on the sign-in page, before anyone signs in. Switching back to classic restores the default.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [style]
+              properties:
+                style:
+                  type: string
+                  enum: [classic, beta]
+      responses:
+        '200':
+          description: The style now in effect.
+  /users/name:
+    get:
+      operationId: listAccountNames
+      summary: 'List the sign-in names (usernames) of all accounts.'
+      description: 'Administrator only. Names only, no role, no e-mail, no rights.'
+      responses:
+        '200':
+          description: 'A list of usernames.'
+  /users/refresh:
+    post:
+      operationId: refreshUserSession
+      summary: Get a new access token for a refresh token.
+      description: Not offered to an assistant. Public route.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token:
+                  type: string
+      responses:
+        '200':
+          description: A new access and refresh token pair.
+  /users/register:
+    post:
+      operationId: registerFirstAccount
+      summary: Create the first administrator account of a new box.
+      description: Not offered to an assistant (creates an account and sets a password). Public route; only works on a box with no account yet, with the key from the status route.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password, key]
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+                key:
+                  type: string
+                  description: The registration key given by the status route.
+      responses:
+        '200':
+          description: Success or an error code.
+  /users/role/{id}:
+    get:
+      operationId: getAccountRole
+      summary: 'Tell another service of the box the role, rights and folders of an account.'
+      description: 'Only for the box''s own services (loopback plus the secret of this boot); an ordinary account token gets 403. Never offered to an assistant.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: 'Account id.'
+      responses:
+        '200':
+          description: 'The role ("admin" or "user") with rights and folders (empty for the administrator).'
+  /users/status:
+    get:
+      operationId: getUserServiceStatus
+      summary: Tell whether the box has its first account, which sign-in page it shows (classic or beta), and how many Nvidia graphics cards it has.
+      description: Public route. On a box with no account yet and not set up on the machine, each call also creates and returns a one-time registration key; on a box that has an account the key is empty.
+      responses:
+        '200':
+          description: first_admin (web or local), initialized, key, gpus, login_style.
+  /users/{account}:
+    get:
+      operationId: getAccountByUsername
+      summary: 'Get one account''s record (user name, role, nickname, description, avatar, e-mail, two-factor on or off) by its sign-in name.'
+      description: 'Administrator only. Here the path value `account` is the SIGN-IN NAME (username), not the number. The answer carries the e-mail address and personal fields but never the password hash or the two-factor secret, and it holds no rights or folders. An account whose name is `name`, `current`, `avatar`, `status` or `image` cannot be fetched this way: the call answers something else. 500 when no such account.'
+      parameters:
+        - name: account
+          in: path
+          required: true
+          schema:
+            type: string
+          description: 'For this GET, the username (sign-in name) of the account.'
+      responses:
+        '200':
+          description: 'The account record (id, username, role, nickname, description, avatar, email, totp_enabled).'
+    delete:
+      operationId: deleteAccount
+      summary: 'Delete a user account and its folder of saved files.'
+      description: 'Administrator only. Here the path value `account` is the account''s NUMERIC ID, not its name. The administrator account and the caller''s own account cannot be deleted. The account''s saved data folder is erased; its sessions end. Never offered to an assistant.'
+      parameters:
+        - name: account
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: 'For this DELETE, the numeric id of the account.'
+      responses:
+        '200':
+          description: 'The account is gone; the answer holds its id.'
+  /users/{id}/folders:
+    put:
+      operationId: setAccountFolders
+      summary: 'Set which folders of Files a user account may reach, each read-only or read and write.'
+      description: 'Never offered to an assistant: it decides what an account can reach. Administrator only; the list given replaces the account''s whole list.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: 'Numeric id of a user account (not the administrator).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [folders]
+              properties:
+                folders:
+                  type: array
+                  maxItems: 32
+                  description: 'The complete new list of folders. Replaces the old one.'
+                  items:
+                    type: object
+                    properties:
+                      path:
+                        type: string
+                        description: 'Absolute folder path on the box, e.g. /DATA/Media.'
+                      write:
+                        type: boolean
+                        description: 'true to let the account also change, delete and upload files there; absent or false means read only.'
+      responses:
+        '200':
+          description: 'The folders now stored.'
+  /users/{id}/rights:
+    put:
+      operationId: setAccountRights
+      summary: 'Set which modules a user account may view (storage, vm, backups, fleet, system).'
+      description: 'Administrator only. The list given REPLACES the account''s whole list. `rights` is required: a body without it (or null) is refused, it does not clear anything; `{"rights":[]}` removes every right. Each name opens the read-only views of that module for the account - storage (drives, RAID, ZFS, volumes), vm (virtual machines and their stats), backups (backup history, schedules, destinations), fleet (the boxes of the fleet), system (machine load, statistics and alert rules). An unknown name refuses the whole request. Duplicates are kept once. The administrator''s account cannot be changed (refused). Takes effect within a few seconds.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: 'Numeric id of a user account (not the administrator).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rights]
+              properties:
+                rights:
+                  type: array
+                  description: 'The complete new list of rights. Replaces the old one.'
+                  items:
+                    type: string
+                    enum: [storage, vm, backups, fleet, system]
+      responses:
+        '200':
+          description: 'The rights now stored, normalised.'

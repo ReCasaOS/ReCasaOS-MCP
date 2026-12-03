@@ -369,3 +369,35 @@
 "POST /v1/fleet/remote/devices": never # adds a phone or PC and returns its one-time code
 "DELETE /v1/fleet/remote/devices/{id}": danger # removes a phone or PC from remote access
 "GET /v1/fleet/tunnel": never # websocket where other boxes connect to the master
+
+# --- users (v1) ---
+"GET /v1/users": secret # lists the accounts with role, two-factor flag, rights and folders
+"POST /v1/users": never # creates an account with a password
+"POST /v1/users/2fa/disable": never # turns two-factor sign-in off (takes a code or password)
+"POST /v1/users/2fa/enable": never # turns two-factor on and returns recovery codes and tokens
+"POST /v1/users/2fa/setup": never # starts two-factor setup and returns the secret
+"POST /v1/users/2fa/verify": never # finishes a two-factor sign-in and returns tokens
+"GET /v1/users/avatar": never # avatar file download
+"PUT /v1/users/avatar": never # avatar image upload
+"GET /v1/users/current": secret # the current account's record with its e-mail, rights and folders
+"PUT /v1/users/current": danger # edits the account's sign-in name, nickname, description and e-mail
+"DELETE /v1/users/current/custom/{key}": danger # erases a saved dashboard or app setting of the account
+"GET /v1/users/current/custom/{key}": secret # reads a stored value whose content is unknown
+"POST /v1/users/current/custom/{key}": never # replaces a saved value the dashboard then acts on
+"DELETE /v1/users/current/image": danger # deletes a file in the account's own folder
+"POST /v1/users/current/image/{key}": never # picture upload (multipart)
+"PUT /v1/users/current/image/{key}": danger # copies an image over a picture of the account, overwriting it
+"PUT /v1/users/current/password": never # changes the account password
+"POST /v1/users/current/sessions/end": never # takes the password, signs the account out elsewhere, returns tokens
+"GET /v1/users/image": never # public picture file download
+"POST /v1/users/login": never # signs in and returns session tokens
+"PUT /v1/users/login-style": danger # changes the sign-in page every visitor of the box sees
+"GET /v1/users/name": secret # lists the sign-in names of all accounts
+"POST /v1/users/refresh": never # swaps a refresh token for new tokens
+"POST /v1/users/register": never # creates the first account with a password
+"GET /v1/users/role/{id}": never # role lookup for the box's own services only
+"GET /v1/users/status": never # box set-up status; hands out a registration key before the first account
+"DELETE /v1/users/{account}": never # deletes an account (by numeric id) and its saved files
+"GET /v1/users/{account}": secret # one account's record with e-mail, by sign-in name
+"PUT /v1/users/{id}/folders": never # decides which folders of the box an account reaches
+"PUT /v1/users/{id}/rights": danger # replaces the modules an account may view

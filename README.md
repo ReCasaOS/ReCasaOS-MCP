@@ -30,7 +30,7 @@ The tokens are kept across an update.
 | v0.1.0 | v0.5.192 | the apps, the backups, the virtual machines, merged storage, the vulnerability scan |
 | v0.2.0 | v0.5.193 | the system: its state and load, updates, modules, alerts, the upgrade of the operating system, restart and shutdown |
 | v0.3.0 | a release to come | the drives and the storage: disks, storages, RAID and Btrfs mirrors, SnapRAID, ZFS, LVM, disk sleep, USB and cloud drives; the folders shared on the network and the apps published outside, with their protection |
-| v0.4.0 | a release to come | the fleet: this box's role, the other boxes and their backups, remote access and its devices |
+| v0.4.0 | a release to come | the fleet: this box's role, the other boxes and their backups, remote access and its devices; the accounts: who they are, what each may view and reach, what they saved |
 
 The **Modules** page shows the version that is installed, and the module gives it to an
 assistant when it connects.
@@ -88,15 +88,15 @@ dashboard: the box's own rules judge it.
 
 Each action of the box's API carries a class in [`catalogue/classes.yaml`](catalogue/classes.yaml),
 written after reading what the action does and what it answers. **An action without a class
-is not offered at all.** Today 330 actions are classed:
+is not offered at all.** Today 361 actions are classed:
 
 | Class | Count | Meaning | Who gets it |
 |---|---|---|---|
 | `read` | 90 | only looks, and answers with nothing private | every token |
-| `secret` | 45 | reads something that can carry a secret | Everything |
+| `secret` | 50 | reads something that can carry a secret | Everything |
 | `change` | 74 | alters the box | Everything |
-| `danger` | 83 | can lose data or lock someone out | Everything, through `destroy` |
-| `never` | 38 | not offered to any assistant | nobody |
+| `danger` | 89 | can lose data or lock someone out | Everything, through `destroy` |
+| `never` | 58 | not offered to any assistant | nobody |
 
 - **Offered:** the apps and their store, updates, logs and statistics; the backups, their
   schedules and destinations; the virtual machines; merged storage and mounts; the
@@ -124,8 +124,14 @@ is not offered at all.** Today 330 actions are classed:
   (the relay between boxes is never offered), nor add a box or a device or join a master
   (those hand out or take a code), nor make the box a master, change the relay or turn
   remote access on or off: the caller would name the relay the box then trusts.
-- **Not offered yet:** the accounts and
-  Files (76 routes, listed in [`catalogue/uncovered.txt`](catalogue/uncovered.txt)).
+  The accounts: an assistant with an *Everything* token sees the accounts, their rights and
+  folders, and the values the dashboard saved for the current one. Editing the current
+  account, changing what an account may view, the sign-in page, erasing a saved value and
+  replacing or erasing a picture are `danger`. Signing in, passwords, two-factor, tokens,
+  creating or deleting an account, giving an account folders and saving a value are never
+  offered.
+- **Not offered yet:** Files and a few others
+  (47 routes, listed in [`catalogue/uncovered.txt`](catalogue/uncovered.txt)).
   They come area by area.
 - **Never offered:** passwords, two-factor settings, the creation or deletion of accounts,
   cloud sign-ins, uploads and downloads of files, live streams, consoles and terminals, the SSH sign-in, and

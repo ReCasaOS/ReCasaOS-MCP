@@ -188,6 +188,11 @@ func TestSourcesAreTheSevenDescriptions(t *testing.T) {
 // Actions known to answer with a secret (or to take one): never plain reads.
 func TestKnownSecretsAreNotRead(t *testing.T) {
 	known := []string{
+		"GET /v1/users",
+		"GET /v1/users/name",
+		"GET /v1/users/current",
+		"GET /v1/users/{account}",
+		"GET /v1/users/current/custom/{key}",
 		"GET /v1/fleet",
 		"GET /v1/fleet/backups",
 		"GET /v1/fleet/remote",
@@ -250,7 +255,7 @@ func TestKnownSecretsAreNotRead(t *testing.T) {
 // the box's and the embedded ones alike. 186 are described by the box, 57 by v1/system.yaml.
 func TestClassCounts(t *testing.T) {
 	want := map[catalogue.Class]int{
-		catalogue.Read: 90, catalogue.Secret: 45, catalogue.Change: 74, catalogue.Danger: 83, catalogue.Never: 38,
+		catalogue.Read: 90, catalogue.Secret: 50, catalogue.Change: 74, catalogue.Danger: 89, catalogue.Never: 58,
 	}
 	got := map[catalogue.Class]int{}
 	classes := catalogue.Classes()
@@ -359,6 +364,51 @@ func TestFleetHandsOverNothing(t *testing.T) {
 		"DELETE /v1/fleet/boxes/{id}",
 		"PATCH /v1/fleet/boxes/{id}",
 		"DELETE /v1/fleet/remote/devices/{id}",
+	} {
+		if classes[id] != catalogue.Danger {
+			t.Errorf("%s is %q, want danger", id, classes[id])
+		}
+	}
+}
+
+// Signing in, passwords, two-factor, tokens and the creation or deletion of an account are
+// not offered, nor giving an account folders or saving a setting: both decide what
+// someone later reaches or opens. What else changes an account is danger.
+func TestAccountsGiveNoWayIn(t *testing.T) {
+	classes := catalogue.Classes()
+	for _, id := range []string{
+		"POST /v1/users/login",
+		"POST /v1/users/register",
+		"POST /v1/users/refresh",
+		"GET /v1/users/status",
+		"POST /v1/users/2fa/setup",
+		"POST /v1/users/2fa/enable",
+		"POST /v1/users/2fa/disable",
+		"POST /v1/users/2fa/verify",
+		"PUT /v1/users/current/password",
+		"POST /v1/users/current/sessions/end",
+		"POST /v1/users/internal/access-token",
+		"GET /v1/users/role/{id}",
+		"POST /v1/users",
+		"DELETE /v1/users/{account}",
+		"GET /v1/users/avatar",
+		"PUT /v1/users/avatar",
+		"GET /v1/users/image",
+		"POST /v1/users/current/image/{key}",
+		"PUT /v1/users/{id}/folders",
+		"POST /v1/users/current/custom/{key}",
+	} {
+		if classes[id] != catalogue.Never {
+			t.Errorf("%s is %q, want never", id, classes[id])
+		}
+	}
+	for _, id := range []string{
+		"PUT /v1/users/current",
+		"PUT /v1/users/login-style",
+		"PUT /v1/users/{id}/rights",
+		"DELETE /v1/users/current/custom/{key}",
+		"PUT /v1/users/current/image/{key}",
+		"DELETE /v1/users/current/image",
 	} {
 		if classes[id] != catalogue.Danger {
 			t.Errorf("%s is %q, want danger", id, classes[id])
