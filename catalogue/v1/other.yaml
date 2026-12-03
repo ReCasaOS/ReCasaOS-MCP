@@ -1,0 +1,167 @@
+openapi: 3.0.3
+info:
+  title: Other (v1)
+  version: '1'
+servers:
+  - url: /v1
+paths:
+  /container/archive/{id}:
+    put:
+      operationId: archiveContainer
+      summary: Stop an old container and rename it with an _old ending, so a rebuilt app can take its name.
+      description: 'Danger: the container is stopped first and stays stopped, then renamed; nothing is deleted and nothing here starts it again. If the rename fails, the container is left stopped under its old name. Give the container id: with a name the container is still stopped, then the call fails and nothing is renamed. It acts on any container of the box, whether an app of ReCasaOS or not.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The id of the container to stop and rename.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The container was stopped and renamed.
+  /container/docker-location:
+    get:
+      operationId: getDockerLocation
+      summary: Where the Docker folder (Docker's data) is now, and how the last move of it went.
+      responses:
+        '200':
+          description: The folder holding Docker's data (empty means the default place), the phase and progress of a move, and the old copies a move left to delete. The message of a failed move can quote the output of the command that failed, file names of app data included.
+    post:
+      operationId: moveDockerLocation
+      summary: Move Docker's data (the Docker folder) to a folder under /DATA or /media, or back to its default place.
+      description: 'Danger: Docker, containerd and every app stop for the whole copy, which can take hours on a big install, then start again; apps that ran before are started again. The folder then holds every app''s data: never name a folder that is shared on the network, that an account or an app uses, or on a drive that may be unplugged; whoever can open that folder can read and change every app''s data. The data from before is kept (old_copy in getDockerLocation) until deleteDockerLocationOldCopy. Only from the default place to a folder, or back to the default place. A failed move tries to put everything back; when it cannot, nothing is deleted and the message of getDockerLocation says where the data is. Call checkDockerLocation first; the call answers 202 once its own check has passed, then follow it with getDockerLocation: a later failure shows only there (phase failed). Send path, or default true; with neither, nothing moves. If default is true, path is ignored.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                path:
+                  type: string
+                  description: An existing folder under /DATA or /media, on ext4, xfs or btrfs, mounted at boot, whose docker and containerd folders are empty or missing; letters, digits and . _ - + @ only. Not a shared folder (see above). Required unless default is true.
+                default:
+                  type: boolean
+                  description: True to move Docker's data back to its default place, /var/lib/docker. It wins over path.
+      responses:
+        '200':
+          description: The move was accepted and runs in the background (HTTP 202); the state says the phase.
+  /container/docker-location/check:
+    get:
+      operationId: checkDockerLocation
+      summary: 'Check before a move whether a folder (or the default place) can take Docker''s data, with free space, space needed and containers that would stop.'
+      description: 'Changes nothing. Give path, or default true for the way back to the default place; with neither it is refused. If default is true, path is ignored. The first check after the apps service started measures Dockers data and can take minutes.'
+      parameters:
+        - name: path
+          in: query
+          required: false
+          description: The folder to check. Required unless default is true.
+          schema:
+            type: string
+        - name: default
+          in: query
+          required: false
+          description: Only the exact value true counts; it checks the default place, /var/lib/docker.
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Whether the move can start (ok), why not (reason), the file system, free and needed bytes, and the number of containers.
+  /container/docker-location/old:
+    delete:
+      operationId: deleteDockerLocationOldCopy
+      summary: Delete the old Docker data a move left behind, to free the disk.
+      description: 'Danger: the old copy is the only other copy of Docker''s data from before the last move, and it cannot be brought back. The copy Docker uses now is never touched, and a folder Docker uses is refused. Takes no input. Refused while a move runs or when there is no old copy. If one folder cannot be deleted the call answers an error; the old copies still left are in the answer.'
+      responses:
+        '200':
+          description: The state of the Docker folder, with the old copies still left.
+  /notify/system_status:
+    post:
+      operationId: postSystemStatusNotify
+      summary: Internal route for the box's own services to store system status values; not for an assistant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Any JSON object; every key is stored as a status value.
+      responses:
+        '200':
+          description: The values were stored.
+  /notify/{path}:
+    post:
+      operationId: postNotifyMessage
+      summary: Internal route for the box's own services to publish an event on the message bus; not for an assistant.
+      parameters:
+        - name: path
+          in: path
+          required: true
+          description: The event name published on the message bus.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Any JSON object; it becomes the event's properties.
+      responses:
+        '200':
+          description: The event was handed to the message bus.
+  /other/search:
+    get:
+      operationId: getSearchResult
+      summary: Search by address, the box fetches the address you give and returns the page it got.
+      description: Not offered. The box contacts any address, including its own services, and returns the whole answer.
+      parameters:
+        - name: url
+          in: query
+          required: true
+          description: The address the box fetches. It can also come in a JSON body field named url, which wins.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The body the address answered.
+  /port/:
+    get:
+      operationId: getFreePort
+      summary: Find a free port on the box, TCP or UDP, for a new app.
+      parameters:
+        - name: type
+          in: query
+          required: false
+          description: The kind of port. Defaults to tcp; anything else is refused.
+          schema:
+            type: string
+            enum: [tcp, udp]
+            default: tcp
+      responses:
+        '200':
+          description: A port number that is free at this moment.
+  /port/state/{port}:
+    get:
+      operationId: isPortFree
+      summary: Check whether a port is free or already in use on the box.
+      description: The answer is true when the port is free, false when it is in use (or the number is not a valid port). A value that is not a number is read as 0, which answers true.
+      parameters:
+        - name: port
+          in: path
+          required: true
+          description: The port number to check.
+          schema:
+            type: integer
+        - name: type
+          in: query
+          required: false
+          description: The kind of port. Defaults to tcp; anything else answers false.
+          schema:
+            type: string
+            enum: [tcp, udp]
+            default: tcp
+      responses:
+        '200':
+          description: True if the port is free, false if it is in use.

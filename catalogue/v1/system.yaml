@@ -912,3 +912,188 @@ paths:
       responses:
         '200':
           description: "Not a JSON answer: the connection is upgraded to a websocket terminal."
+  /modules/cards:
+    get:
+      operationId: listModuleCards
+      summary: "The installed add-on modules that are running and may show a module card on the dashboard."
+      description: "Only modules that are installed and whose service is active are listed; [] when there is none."
+      responses:
+        '200':
+          description: "data.modules: per module its name, title, route (where its card is served) and, when the catalogue says so, repository and foreign (written outside ReCasaOS)."
+  /modules/{name}/auto-update:
+    put:
+      operationId: setModuleAutomaticUpdate
+      summary: "Let the nightly automatic update install new versions of an add-on module written outside ReCasaOS by itself, or stop doing so."
+      description: >-
+        Only for a module written outside ReCasaOS (foreign in the module list); one of ReCasaOS's own modules is refused with
+        409 not_foreign, because the general automatic update switch decides for it. Turning it ON (`enabled` true) lets the box install
+        third-party code on its own: once the general automatic update switch is on, inside its night window, and a newer version of the
+        module has been listed for at least 24 hours, the box updates that module without asking the owner. The yes holds only while the
+        catalogue lists the module from the same repository. Turning it OFF drops the yes and is safe. `enabled` is required and the body
+        takes no other field. Other refusals (409): not_installed, catalogue (the catalogue cannot be read).
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          description: "The module's name, as listSystemModules gives it."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - enabled
+              properties:
+                enabled:
+                  type: boolean
+                  description: "true lets the night update this module by itself, false takes that permission back."
+      responses:
+        '200':
+          description: "data.name and data.auto_update, the setting now in force."
+  /power-tuning:
+    delete:
+      operationId: restorePowerTuning
+      summary: "Take back every power saving that was turned on, and put the machine's energy settings back as they were before."
+      description: "Takes no input. Writes back what each setting held before it was turned on, forgets the choices (they are no longer applied at the next start) and ends a hold left by a box that stopped while settings were being tried."
+      responses:
+        '200':
+          description: "The power savings as getPowerTuning answers them, after the restore."
+    get:
+      operationId: getPowerTuning
+      summary: "The energy-saving settings this machine offers (power saving) and how each stands now, with what the processor draws."
+      description: "Reads the machine, changes nothing. Takes about half a second when the machine counts its power."
+      responses:
+        '200':
+          description: "items (id, kind usb-controller, sata-port, pci or system, name, saving, chosen, status), cpu (preference, governor, turbo and what each offers), package_watts, held (choices not written again at this start), conflicts (powertop, tlp, tuned) and monitor (power over the day, where the processor time goes)."
+    put:
+      operationId: applyPowerTuning
+      summary: "Turn one energy-saving setting on or take it back, or set the processor's energy preference, governor or turbo, or turn on every saving offered."
+      description: >-
+        Give exactly one of `id`, `all`, `preference`, `governor`, `turbo`; none or several is a 400 and nothing is done.
+        Choices are kept and written again at every start of the box. Risks: a sleeping USB controller can drop a plugged keyboard,
+        dongle (Zigbee, Z-Wave) or disk until it is woken; other PCI devices (audio, SMBus, memory, LPC, serial bus) and unused SATA ports
+        are put to sleep; turning on the `sys:writeback` saving gathers disk writes every 15 seconds instead of 5, so more recent writes are
+        lost if the power is cut; a `powersave` governor or turbo `off` makes the machine slower. Network cards and devices that carry a disk
+        are never offered. On some hardware a setting can freeze the machine, which then answers nothing until someone restarts it by hand; a box that stops within two minutes of a setting being written writes none of the choices again at the next start, until one is turned on again or all are taken back. Turning on `sys:nmi_watchdog` turns the kernel's NMI watchdog off (a hard freeze is then no longer detected). Use getPowerTuning first for the ids, and
+        restorePowerTuning to undo. With `id`, `on` true turns it on; `on` missing or false takes THAT saving back, but only one turned on here, and the answer is still 200 (look at the saving in the answer).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: string
+                  description: "The saving to change, as getPowerTuning's items give it (pci:0000:00:14.0, ata:<pci address>/ata1, sys:nmi_watchdog, sys:writeback)."
+                'on':
+                  type: boolean
+                  description: "With `id`: true turns the saving on; false or missing takes it back."
+                all:
+                  type: boolean
+                  description: "true turns on every saving offered that is not on yet (false counts as not given)."
+                preference:
+                  type: string
+                  description: "The processor's energy/performance preference, one of cpu.available; an empty string takes the choice back."
+                governor:
+                  type: string
+                  description: "The processor's governor, one of cpu.governors (powersave slows the machine); an empty string takes the choice back."
+                turbo:
+                  type: string
+                  enum:
+                    - 'off'
+                    - 'on'
+                    - ''
+                  description: "Whether the processor may go past its base frequency; an empty string takes the choice back."
+      responses:
+        '200':
+          description: "The power savings as getPowerTuning answers them, after the change."
+        '400':
+          description: "Not exactly one of the fields given, or an id, preference, governor or turbo this machine does not offer."
+  /weather:
+    get:
+      operationId: getWeather
+      summary: "The weather shown on the dashboard: whether it is on, the owner's place and units, and the forecast."
+      description: "The answer holds the owner's chosen place with its coordinates. When it is on, the box asks the outside service Open-Meteo for the forecast, waiting up to 10 seconds the first time and refreshing every 30 minutes."
+      responses:
+        '200':
+          description: "enabled, place (name, region, country, latitude, longitude), units (metric or imperial), forecast (current, 5 days, updated) and error when the last read failed."
+    put:
+      operationId: setWeatherPlace
+      summary: "Turn the dashboard weather on or off and set its place and units (metric or imperial)."
+      description: >-
+        Replaces the whole setting: a missing `enabled` turns the weather off, a missing or null `place` forgets the saved place, a missing
+        `units` is metric. `enabled` true needs a place, else 400. Find a place with findWeatherPlace and pass one of its results whole.
+        The place's coordinates are sent to api.open-meteo.com to read the forecast.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+                place:
+                  type: object
+                  required:
+                    - name
+                    - latitude
+                    - longitude
+                  properties:
+                    name:
+                      type: string
+                      maxLength: 100
+                    region:
+                      type: string
+                      maxLength: 100
+                    country:
+                      type: string
+                      maxLength: 100
+                    latitude:
+                      type: number
+                      minimum: -90
+                      maximum: 90
+                    longitude:
+                      type: number
+                      minimum: -180
+                      maximum: 180
+                units:
+                  type: string
+                  enum:
+                    - metric
+                    - imperial
+                  description: "metric is degrees Celsius and km/h, imperial degrees Fahrenheit and mph; any other value, or none, is metric."
+      responses:
+        '200':
+          description: "The new setting and forecast, as getWeather answers them."
+        '400':
+          description: "A place without a name or with coordinates out of range, or the weather turned on without a place."
+  /weather/places:
+    get:
+      operationId: findWeatherPlace
+      summary: "Look up a place by name for the dashboard weather and get its name, region, country and coordinates."
+      description: "The name typed is sent to the outside service geocoding-api.open-meteo.com. Up to 5 places come back."
+      parameters:
+        - name: name
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+          description: "Part of the place's name; under two letters is a 400."
+        - name: language
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 3
+          description: "A language code for the names (fr, en...); anything else is en."
+      responses:
+        '200':
+          description: "A list of places, each with name, region, country, latitude and longitude."

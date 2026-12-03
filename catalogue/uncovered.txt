@@ -1,20 +1,10 @@
-# routes of the box that no OpenAPI description carries yet, in routes.txt form and order; generated, to shrink as descriptions grow
+# routes of the box that no OpenAPI description carries, in routes.txt form and order: what is left is not for an assistant (relays and proxies, a file download outside /v1, the health probe, the module's own routes)
 GET /ping
-PUT /v1/container/archive/:id
-GET /v1/container/docker-location
-POST /v1/container/docker-location
-GET /v1/container/docker-location/check
-DELETE /v1/container/docker-location/old
 DELETE /v1/fleet/boxes/:id/relay/*
 GET /v1/fleet/boxes/:id/relay/*
 PATCH /v1/fleet/boxes/:id/relay/*
 POST /v1/fleet/boxes/:id/relay/*
 PUT /v1/fleet/boxes/:id/relay/*
-POST /v1/notify/:path
-POST /v1/notify/system_status
-GET /v1/other/search
-GET /v1/port/
-GET /v1/port/state/:port
 ANY /v1/zt/*url
 GET /v3/file
 POST /v2/mcp/server
