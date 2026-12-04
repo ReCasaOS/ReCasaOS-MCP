@@ -19,7 +19,35 @@ builds:
     goarch:
       - amd64
       - arm64
+  # the command line a person runs on their own computer: a client of the module
+  - id: recasaos
+    main: ./cmd/recasaos
+    binary: recasaos
+    env:
+      - CGO_ENABLED=0
+    ldflags:
+      - -s
+      - -w
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
 archives:
+  # recasaos-<os>-<arch>-v<version>.tar.gz, for Windows too: the release attests every .tar.gz, and
+  # the name must not read as a module archive (linux-<arch>-casaos-...) to the catalogue's tools
+  - name_template: >-
+      recasaos-{{ .Os }}-{{ .Arch }}-v{{ .Version }}
+    id: recasaos
+    ids:
+      - recasaos
+    formats:
+      - tar.gz
+    files:
+      - LICENSE
+      - NOTICE
   # the same names as the other components: linux-<arch>-casaos-mcp-v<version>.tar.gz
   - name_template: >-
       {{ .Os }}-{{ .Arch }}-{{ .ProjectName }}-v{{ .Version }}
