@@ -31,6 +31,7 @@ The tokens are kept across an update.
 | v0.2.0 | v0.5.193 | the system: its state and load, updates, modules, alerts, the upgrade of the operating system, restart and shutdown |
 | v0.3.0 | a release to come | the drives and the storage: disks, storages, RAID and Btrfs mirrors, SnapRAID, ZFS, LVM, disk sleep, USB and cloud drives; the folders shared on the network and the apps published outside, with their protection |
 | v0.4.0 | a release to come | the fleet: this box's role, the other boxes and their backups, remote access and its devices; Files: listing, searching, the trash, creating a folder; Docker's data folder, the weather, the power savings, a module's automatic update; the accounts: who they are, what each may view and reach, what they saved |
+| v0.5.0 | a release to come | `recasaos`, a command line for the same endpoint: see *From a terminal* below |
 
 The **Modules** page shows the version that is installed, and the module gives it to an
 assistant when it connects.
@@ -64,6 +65,43 @@ and the header `Authorization: Bearer <token>`.
 
 The assistant must run on a computer that reaches the box on your local network (or through
 your own VPN). Assistants that connect from their vendor's cloud cannot reach it.
+
+## From a terminal
+
+`recasaos` is a command line for the same endpoint. It is a client of this module and nothing
+more: it uses a token of the **AI access** card, gets the actions that token's level gives an
+assistant, and every call it makes is written in the same journal. Without the module on the
+box, it does nothing.
+
+Download `recasaos-<os>-<arch>-v<version>.tar.gz` for your computer (Linux, macOS or Windows,
+amd64 or arm64) from the module's [releases](https://github.com/ReCasaOS/ReCasaOS-MCP/releases),
+unpack it and put `recasaos` on your path. Then:
+
+    recasaos login http://<box>
+
+asks for the token, checks it against the box and keeps it in your account's configuration
+folder, readable by you alone. The token is not shown as you type it in a terminal, and is
+never given as an argument. In a shell that hides the terminal from the program (Git Bash on
+Windows), it shows as you paste it: use PowerShell or the Windows terminal there.
+For a script, set `RECASAOS_URL` and `RECASAOS_TOKEN` instead: when both are set they are
+used and the kept connection is left alone; one without the other is refused.
+
+| Command | Does |
+|---|---|
+| `recasaos search disk space` | finds actions; `--limit n` for more or fewer (1 to 20) |
+| `recasaos describe "GET /v1/disks"` | shows an action's parameters and whether it takes a body |
+| `recasaos read "GET /v1/disks"` | runs an action that only looks |
+| `recasaos change "<action>" name=value --body '{"key":"value"}'` | runs an action that alters the box |
+| `recasaos destroy "<action>" id=7` | runs an action that can lose data, after you type `yes`; `--yes` skips the question |
+| `recasaos status`, `apps`, `disks`, `storage` | shortcuts for the installed version with the load and the services, the dashboard's apps, the disks, the storages; they only read |
+
+`name=value` gives a path or query parameter, and a name given twice gives a list. `--body`
+takes JSON, `@file` or `-` for the standard input; in Windows PowerShell, which alters quotes
+inside an argument, prefer `@file`. Without a terminal to ask on, `destroy` refuses unless `--yes` is given.
+
+The answer is the box's own, as JSON on the standard output; anything said to you goes to the
+standard error. The exit code is 0 when the box accepted, 1 when the box or the module
+refused, and 2 when the command, the connection or the token is wrong.
 
 ## What the assistant gets
 
@@ -178,6 +216,9 @@ on the loopback, registers `/v2/mcp` with the Gateway, and ships as two archives
 
     go generate ./...
     go test ./...
+
+`cmd/recasaos` is the command line, a second program in the same release: an MCP client of
+the endpoint, built for Linux, macOS and Windows.
 
 Routes, under `/v2/mcp`:
 
