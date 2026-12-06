@@ -122,10 +122,13 @@ func main() {
 	journal := service.NewJournal(filepath.Join(config.AppInfo.LogPath, "mcp-calls.log"))
 	defer journal.Close()
 
+	mcpDeps := mcpserver.Deps{Tokens: tokens, Catalogue: actions, Box: box, Journal: journal, Note: noteRefusal}
+
 	mux := &util_http.HandlerMultiplexer{
 		HandlerMap: map[string]http.Handler{
 			"v2": route.InitV2Router(route.Deps{
-				Server:    mcpserver.Handler(mcpserver.Deps{Tokens: tokens, Catalogue: actions, Box: box, Journal: journal, Note: noteRefusal}),
+				Server:    mcpserver.Handler(mcpDeps),
+				Summary:   mcpserver.SummaryHandler(mcpDeps),
 				Tokens:    tokens,
 				Catalogue: actions,
 				Identity:  identity,

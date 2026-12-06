@@ -128,6 +128,39 @@ func TestServerRefusesGetAndDelete(t *testing.T) {
 	}
 }
 
+// /summary is mounted beside /server, apart from the owner's checks: no JWT is asked.
+func TestSummaryIsOutsideTheOwnerChecks(t *testing.T) {
+	box(t, "admin", true)
+	d := deps(t)
+	d.Summary = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	for _, authorization := range []string{"", "Bearer rcm_x"} {
+		if code, _ := answer(d, http.MethodGet, "/v2/mcp/summary", authorization); code != http.StatusNoContent {
+			t.Errorf("Authorization %q: %d, want 204", authorization, code)
+		}
+	}
+}
+
+func TestSummaryRefusesOtherMethods(t *testing.T) {
+	box(t, "admin", true)
+	d := deps(t)
+	d.Summary = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
+		request := httptest.NewRequest(method, "/v2/mcp/summary", nil)
+		recorder := httptest.NewRecorder()
+		InitV2Router(d).ServeHTTP(recorder, request)
+		if recorder.Code != http.StatusMethodNotAllowed || recorder.Header().Get("Allow") != http.MethodGet {
+			t.Errorf("%s: %d Allow %q, want 405 and GET", method, recorder.Code, recorder.Header().Get("Allow"))
+		}
+	}
+}
+
+func TestSummaryWithoutHandlerIs501(t *testing.T) {
+	box(t, "admin", true)
+	if code, _ := answer(deps(t), http.MethodGet, "/v2/mcp/summary", ""); code != http.StatusNotImplemented {
+		t.Errorf("%d, want 501", code)
+	}
+}
+
 func TestStatusCountsTheTokens(t *testing.T) {
 	token := box(t, "admin", true)
 	d := deps(t)

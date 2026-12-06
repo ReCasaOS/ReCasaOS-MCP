@@ -103,6 +103,39 @@ The answer is the box's own, as JSON on the standard output; anything said to yo
 standard error. The exit code is 0 when the box accepted, 1 when the box or the module
 refused, and 2 when the command, the connection or the token is wrong.
 
+## Homarr and other dashboards
+
+Since module v0.6.0, `GET /v2/mcp/summary` gives a dashboard one JSON document with the box's
+health. It answers to the same tokens as the assistant endpoint: create one at the `read` level
+in the **AI access** card (a `full` token works too), then:
+
+    curl -H "Authorization: Bearer rcm_..." http://<box>/v2/mcp/summary
+
+No token, or a wrong one, gets 401. Only GET is accepted. Every value is a JSON number, in
+bytes, bytes per second, seconds, percent or degrees Celsius.
+
+```json
+{
+  "schema": 1,
+  "version": "0.5.281",
+  "update": { "available": true, "latest": "0.5.282" },
+  "uptime_seconds": 1036800,
+  "reboot_required": false,
+  "load": { "1": 0.42, "5": 0.51, "15": 0.48 },
+  "cpu": { "model": "Intel(R) Core(TM) i5-8500 CPU @ 3.00GHz", "percent": 23.1, "cores": [21.0, 25.2], "temperature": 41 },
+  "memory": { "total": 17179869184, "used": 6549825126, "available": 10630044058 },
+  "network": { "up": 1258291, "down": 8808038 },
+  "gpu": [ { "id": "0", "name": "Intel UHD 630", "load": 8, "memory_used": 0, "memory_total": 0, "temperature": null } ],
+  "volumes": [ { "name": "DATA", "mount_point": "/DATA", "size": 3600000000000, "used": 1200000000000, "available": 2400000000000 } ],
+  "disks": [ { "name": "sda", "model": "WDC WD40EFRX", "temperature": 34, "smart": "passed", "healthy": true } ],
+  "errors": []
+}
+```
+
+A value the box does not measure is `null`. `errors` names the parts that could not be read,
+among `utilization`, `disks`, `storage` and `version`; the part itself is then `null` (or
+`[]` for a list) and the answer is still 200.
+
 ## What the assistant gets
 
 Five tools, whatever the number of actions behind them:

@@ -56,6 +56,8 @@ func init() {
 type Deps struct {
 	// Server answers on /server, apart from the owner's checks. Nil answers 501.
 	Server http.Handler
+	// Summary answers GET /summary with its own tokens; nil answers 501.
+	Summary http.Handler
 	// Tokens is where the assistants' tokens live.
 	Tokens *service.Store
 	// Catalogue is counted by the status.
@@ -111,6 +113,24 @@ func server(handler http.Handler) http.Handler {
 	})
 }
 
+// summary is the dashboards' endpoint, kept apart like server: it answers to its own tokens.
+// Only GET gets through, whatever the handler behind it is.
+func summary(handler http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method != http.MethodGet:
+			w.Header().Set("Allow", http.MethodGet)
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		case handler == nil:
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotImplemented)
+			_, _ = w.Write([]byte(`{"message":"the summary is not available yet"}`))
+		default:
+			handler.ServeHTTP(w, r)
+		}
+	})
+}
+
 func InitV2Router(deps Deps) http.Handler {
 	e := echo.New()
 
@@ -148,10 +168,15 @@ func InitV2Router(deps Deps) http.Handler {
 	codegen.RegisterHandlersWithBaseURL(e, v2Route.NewMCP(deps.Tokens, deps.Catalogue, deps.Identity, deps.LANURL), V2APIPath)
 
 	mcp := server(deps.Server)
+	sum := summary(deps.Summary)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == V2APIPath+"/server" {
 			mcp.ServeHTTP(w, r)
+			return
+		}
+		if r.URL.Path == V2APIPath+"/summary" {
+			sum.ServeHTTP(w, r)
 			return
 		}
 
