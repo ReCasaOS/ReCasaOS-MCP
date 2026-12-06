@@ -129,11 +129,13 @@ Celsius. The version and the update are read again every 10 minutes.
   "memory": { "total": 17179869184, "used": 6549825126, "available": 10630044058 },
   "network": { "up": 1258291, "down": 8808038 },
   "gpu": [ { "id": "0000:00:02.0", "name": "Intel UHD 630", "vendor": "intel", "load": 8, "memory_used": 0, "memory_total": 0, "temperature": null } ],
-  "volumes": [ { "name": "DATA", "mount_point": "/DATA", "size": 3600000000000, "used": 1200000000000, "available": 2400000000000 } ],
+  "volumes": [ { "name": "DATA", "mount_point": "/DATA", "disk": "sda", "size": 3600000000000, "used": 1200000000000, "available": 2400000000000 } ],
   "disks": [ { "name": "sda", "model": "WDC WD40EFRX", "temperature": 34, "smart": "passed", "healthy": true } ],
   "errors": []
 }
 ```
+
+`disk` on a volume is the kernel name of the disk or array the volume sits on.
 
 A value the box does not measure is `null`. `errors` names the parts that could not be read,
 among `utilization`, `disks`, `storage` and `version`; the part itself is then `null` (or

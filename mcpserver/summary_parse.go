@@ -98,6 +98,7 @@ type GPU struct {
 type Volume struct {
 	Name       string `json:"name"`
 	MountPoint string `json:"mount_point"`
+	Disk       string `json:"disk"`
 	Size       uint64 `json:"size"`
 	Used       uint64 `json:"used"`
 	Available  uint64 `json:"available"`
@@ -215,6 +216,7 @@ func parseDisks(body []byte) ([]Disk, error) {
 func parseStorage(body []byte) ([]Volume, error) {
 	var in struct {
 		Data []struct {
+			Path     string `json:"path"`
 			Children []struct {
 				Label      string `json:"label"`
 				MountPoint string `json:"mount_point"`
@@ -229,6 +231,10 @@ func parseStorage(body []byte) ([]Volume, error) {
 	}
 	vols := []Volume{}
 	for _, s := range in.Data {
+		disk := ""
+		if s.Path != "" {
+			disk = filepath.Base(s.Path)
+		}
 		for _, c := range s.Children {
 			size, e1 := strconv.ParseUint(c.Size, 10, 64)
 			used, e2 := strconv.ParseUint(c.Used, 10, 64)
@@ -240,7 +246,7 @@ func parseStorage(body []byte) ([]Volume, error) {
 			if name == "" {
 				name = c.MountPoint
 			}
-			vols = append(vols, Volume{Name: name, MountPoint: c.MountPoint, Size: size, Used: used, Available: avail})
+			vols = append(vols, Volume{Name: name, MountPoint: c.MountPoint, Disk: disk, Size: size, Used: used, Available: avail})
 		}
 	}
 	return vols, nil
@@ -314,8 +320,9 @@ func readLocal(root string) local {
 	return l
 }
 
-// maxRateGap is the longest span between two readings that still gives a rate.
-const maxRateGap = 60 * time.Second
+// maxRateGap is the longest span between two readings that still gives a rate: a reading up to
+// two minutes after the last one still gives one (Homarr's slowest preset refreshes every 60 s).
+const maxRateGap = 2 * time.Minute
 
 // rate turns the core's growing byte counters into bytes per second between two calls.
 // It is safe for concurrent use.
@@ -327,7 +334,7 @@ type rate struct {
 }
 
 // next records the counters and returns the rate since the previous call, or nil when there is
-// none to give: first reading, a counter that went back, or a reading older than a minute.
+// none to give: first reading, a counter that went back, or a reading more than two minutes after the last.
 // A reading older than the stored one (calls finishing out of order) gives nil and is dropped.
 func (r *rate) next(sent, received uint64, at time.Time) *Network {
 	r.mu.Lock()

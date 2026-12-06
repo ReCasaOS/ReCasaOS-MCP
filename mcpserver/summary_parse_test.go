@@ -75,11 +75,11 @@ func TestParseDisks(t *testing.T) {
 }
 
 func TestParseStorage(t *testing.T) {
-	got, err := parseStorage([]byte(`{"data":[{"children":[{"label":"DATA","mount_point":"/DATA","size":"3600","used":"1200","avail":"2400"},{"label":"","mount_point":"/media/x","size":"","used":"","avail":""},{"label":"","mount_point":"/","size":"58","used":"21","avail":"37"}]}]}`))
+	got, err := parseStorage([]byte(`{"data":[{"path":"/dev/sda","children":[{"label":"DATA","mount_point":"/DATA","size":"3600","used":"1200","avail":"2400"},{"label":"","mount_point":"/media/x","size":"","used":"","avail":""}]},{"path":"/dev/md0","children":[{"label":"RAID","mount_point":"/mnt/raid","size":"10","used":"4","avail":"6"}]},{"children":[{"label":"","mount_point":"/","size":"58","used":"21","avail":"37"}]}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Volume{{"DATA", "/DATA", 3600, 1200, 2400}, {"/", "/", 58, 21, 37}}
+	want := []Volume{{"DATA", "/DATA", "sda", 3600, 1200, 2400}, {"RAID", "/mnt/raid", "md0", 10, 4, 6}, {"/", "/", "", 58, 21, 37}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v", got)
 	}
@@ -168,15 +168,23 @@ func TestRate(t *testing.T) {
 	if got := r.next(150, 150, t0.Add(30*time.Second)); got == nil || *got != (Network{10, 10}) {
 		t.Errorf("after reset = %+v", got)
 	}
-	if got := r.next(9150, 9150, t0.Add(100*time.Second)); got != nil {
+	if got := r.next(9150, 9150, t0.Add(151*time.Second)); got != nil {
 		t.Errorf("stale = %+v", got)
 	}
 	// a reading older than the stored one gives nothing and replaces nothing
-	if got := r.next(1, 1, t0.Add(90*time.Second)); got != nil {
+	if got := r.next(1, 1, t0.Add(140*time.Second)); got != nil {
 		t.Errorf("older = %+v", got)
 	}
-	if got := r.next(9250, 9350, t0.Add(110*time.Second)); got == nil || *got != (Network{10, 20}) {
+	if got := r.next(9250, 9350, t0.Add(161*time.Second)); got == nil || *got != (Network{10, 20}) {
 		t.Errorf("after older = %+v", got)
+	}
+	// 90 s apart still gives a rate
+	if got := r.next(10150, 11150, t0.Add(251*time.Second)); got == nil || *got != (Network{10, 20}) {
+		t.Errorf("90 s = %+v", got)
+	}
+	// 121 s apart gives none
+	if got := r.next(20000, 20000, t0.Add(372*time.Second)); got != nil {
+		t.Errorf("121 s = %+v", got)
 	}
 }
 
