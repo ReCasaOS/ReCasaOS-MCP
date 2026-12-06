@@ -9,6 +9,7 @@ ANY /v1/zt/*url
 GET /v3/file
 POST /v2/mcp/server
 GET /v2/mcp/status
+GET /v2/mcp/summary
 GET /v2/mcp/tokens
 POST /v2/mcp/tokens
 DELETE /v2/mcp/tokens/:id
