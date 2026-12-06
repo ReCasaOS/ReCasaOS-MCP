@@ -29,10 +29,10 @@ The tokens are kept across an update.
 |---|---|---|
 | v0.1.0 | v0.5.192 | the apps, the backups, the virtual machines, merged storage, the vulnerability scan |
 | v0.2.0 | v0.5.193 | the system: its state and load, updates, modules, alerts, the upgrade of the operating system, restart and shutdown |
-| v0.3.0 | a release to come | the drives and the storage: disks, storages, RAID and Btrfs mirrors, SnapRAID, ZFS, LVM, disk sleep, USB and cloud drives; the folders shared on the network and the apps published outside, with their protection |
-| v0.4.0 | a release to come | the fleet: this box's role, the other boxes and their backups, remote access and its devices; Files: listing, searching, the trash, creating a folder; Docker's data folder, the weather, the power savings, a module's automatic update; the accounts: who they are, what each may view and reach, what they saved |
-| v0.5.0 | a release to come | `recasaos`, a command line for the same endpoint: see *From a terminal* below |
-| v0.6.0 | a release to come | the summary for dashboards such as Homarr: see *Homarr and other dashboards* below |
+| v0.3.0 | none (v0.4.0 came first) | the drives and the storage: disks, storages, RAID and Btrfs mirrors, SnapRAID, ZFS, LVM, disk sleep, USB and cloud drives; the folders shared on the network and the apps published outside, with their protection |
+| v0.4.0 | v0.5.262 | the fleet: this box's role, the other boxes and their backups, remote access and its devices; Files: listing, searching, the trash, creating a folder; Docker's data folder, the weather, the power savings, a module's automatic update; the accounts: who they are, what each may view and reach, what they saved |
+| v0.5.0 | v0.5.263 | `recasaos`, a command line for the same endpoint: see *From a terminal* below |
+| v0.6.0 | v0.5.285 | the summary for dashboards such as Homarr: see *Homarr and other dashboards* below |
 
 The **Modules** page shows the version that is installed, and the module gives it to an
 assistant when it connects.

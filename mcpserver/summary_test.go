@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -322,6 +323,42 @@ func TestSummaryKeepsAFailedVersionForTheWindow(t *testing.T) {
 	}
 	if got := journalLines(f); len(got) != 1 || !strings.HasSuffix(got[0], "summary	-	partial") {
 		t.Fatalf("lines: %q", got)
+	}
+}
+
+func TestSummaryDoesNotKeepAVersionReadTheCallerHungUpOn(t *testing.T) {
+	f := newFixture(t)
+	f.serveAll()
+	var hits atomic.Int32
+	entered := make(chan struct{})
+	f.setAction("GET /v1/sys/version/check", func(w http.ResponseWriter, r *http.Request) {
+		if hits.Add(1) == 1 {
+			close(entered)
+			<-r.Context().Done() // held until the summary gives up on it
+			return
+		}
+		reply(versionBody)(w, r)
+	})
+	plain, _ := f.token(service.LevelRead, 1)
+	ctx, hangUp := context.WithCancel(context.Background())
+	req, _ := http.NewRequestWithContext(ctx, "GET", f.summary.URL, nil)
+	req.Header.Set("Authorization", "Bearer "+plain)
+	go func() {
+		if resp, err := http.DefaultClient.Do(req); err == nil {
+			resp.Body.Close()
+		}
+	}()
+	<-entered
+	hangUp()
+	// the hung-up request still journals once its sources are done
+	for deadline := time.Now().Add(5 * time.Second); len(journalLines(f)) == 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the hung-up request never finished")
+		}
+	}
+	_, s, _ := f.getSummary(plain)
+	if len(s.Errors) != 0 || s.Version == nil || hits.Load() != 2 {
+		t.Fatalf("hits %d, body %+v", hits.Load(), s)
 	}
 }
 

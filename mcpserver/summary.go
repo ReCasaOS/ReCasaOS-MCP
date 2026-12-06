@@ -170,7 +170,8 @@ func (s *summary) readVersion(ctx context.Context, t service.Token) (*string, *U
 	}
 	c = versionRead{}
 	c.err = s.fetch(ctx, t, summarySources[3], func(b []byte) (err error) { c.ver, c.upd, err = parseVersion(b); return })
-	if !errors.Is(c.err, service.ErrAccountGone) { // that one is the token's, not the box's
+	// a gone account is the token's failure and a hung-up caller is the caller's, not the box's
+	if !errors.Is(c.err, service.ErrAccountGone) && ctx.Err() == nil {
 		c.at = s.now()
 		s.mu.Lock()
 		s.version = c
