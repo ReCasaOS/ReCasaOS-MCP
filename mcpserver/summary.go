@@ -10,9 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ReCasaOS/CasaOS-Common/utils/logger"
 	"github.com/ReCasaOS/ReCasaOS-MCP/service"
-	"go.uber.org/zap"
 )
 
 // summarySources are catalogue action ids, all read-only; the names in Summary.Errors follow them.
@@ -83,7 +81,7 @@ func (s *summary) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	out := Summary{Schema: 1}
 	for i, err := range errs {
 		if errors.Is(err, service.ErrAccountGone) {
-			s.answer(w, t, http.StatusUnauthorized, "401", "the account this token belongs to no longer exists")
+			s.answer(w, t, http.StatusUnauthorized, "401", "the account this token belongs to no longer exists", errs)
 			return
 		}
 		if err != nil {
@@ -92,7 +90,7 @@ func (s *summary) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if failed == len(errs) {
-		s.answer(w, t, http.StatusBadGateway, "502", "the box did not answer")
+		s.answer(w, t, http.StatusBadGateway, "502", "the box did not answer", errs)
 		return
 	}
 	if errs[0] == nil {
@@ -114,10 +112,8 @@ func (s *summary) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	l := readLocal(root)
 	out.UptimeSeconds, out.Load, out.RebootRequired = l.Uptime, l.Load, l.Reboot
-	if l.Model != nil {
-		if out.CPU == nil {
-			out.CPU = &CPU{}
-		}
+	// a cpu part without a reading would show 0 %: the model alone makes no part
+	if l.Model != nil && out.CPU != nil {
 		out.CPU.Model = l.Model
 	}
 
@@ -125,7 +121,7 @@ func (s *summary) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if failed > 0 {
 		status = "partial"
 	}
-	s.journal(t, status)
+	s.journal(t, status, errs)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -141,14 +137,6 @@ func (s *summary) fetch(ctx context.Context, t service.Token, id string, parse f
 	rep, err := s.deps.Box.Do(ctx, t.Account, method, path, q, nil)
 	switch {
 	case err != nil:
-		if !errors.Is(err, service.ErrAccountGone) {
-			// a *url.Error holds the full URL: log what is under it
-			var ue *url.Error
-			if errors.As(err, &ue) {
-				err = ue.Err
-			}
-			logger.Error("a summary source could not be read", zap.String("action", id), zap.Error(err))
-		}
 		return err
 	case rep.Status != http.StatusOK || rep.Truncated:
 		return errors.New("the source did not answer in full")
@@ -157,13 +145,14 @@ func (s *summary) fetch(ctx context.Context, t service.Token, id string, parse f
 }
 
 // answer sends a refusal and journals it.
-func (s *summary) answer(w http.ResponseWriter, t service.Token, code int, status, message string) {
-	s.journal(t, status)
+func (s *summary) answer(w http.ResponseWriter, t service.Token, code int, status, message string, errs [4]error) {
+	s.journal(t, status, errs)
 	writeJSON(w, code, map[string]string{"message": message})
 }
 
 // journal writes one line per token and status an hour: dashboards poll every few seconds.
-func (s *summary) journal(t service.Token, status string) {
+// The sources' unexpected errors go to the log at the same pace, so an outage cannot flood it.
+func (s *summary) journal(t service.Token, status string, errs [4]error) {
 	key, now := t.ID+"\x00"+status, s.now()
 	s.mu.Lock()
 	last, seen := s.written[key]
@@ -174,6 +163,11 @@ func (s *summary) journal(t service.Token, status string) {
 	s.written[key] = now
 	s.mu.Unlock()
 	s.deps.Journal.Write(t, "summary", "-", status)
+	for i, err := range errs {
+		if err != nil {
+			logUnexpected("a summary source could not be read", summarySources[i], err)
+		}
+	}
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

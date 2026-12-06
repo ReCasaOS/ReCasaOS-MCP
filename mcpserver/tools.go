@@ -222,6 +222,23 @@ func isJSON(contentType string) bool {
 	return err == nil && (mt == "application/json" || strings.HasSuffix(mt, "+json"))
 }
 
+// logUnexpected logs an error of a call to the box, unless it is one the caller expects and is
+// told of anyway: an account that is gone, the accounts service or the call timing out, a binary
+// reply, a hang-up. It logs what is under a *url.Error, which holds the full URL, query included.
+func logUnexpected(msg, action string, err error) {
+	var ne net.Error
+	switch {
+	case errors.Is(err, service.ErrIdentityUnavailable), errors.Is(err, service.ErrAccountGone), errors.Is(err, service.ErrBinaryReply),
+		errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled), errors.As(err, &ne) && ne.Timeout():
+		return
+	}
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		err = ue.Err
+	}
+	logger.Error(msg, zap.String("action", action), zap.Error(err))
+}
+
 // callError is the sentence an AI client gets when the box gave no answer. It never carries
 // the error itself, which may hold an address or a parameter's value.
 func callError(a service.Action, err error) string {
@@ -236,11 +253,6 @@ func callError(a service.Action, err error) string {
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &ne) && ne.Timeout():
 		return "the box did not answer within 60 seconds"
 	}
-	// a *url.Error holds the full URL, query included: log what is under it
-	var ue *url.Error
-	if errors.As(err, &ue) {
-		err = ue.Err
-	}
-	logger.Error("an MCP tool call could not be made", zap.String("action", a.ID), zap.Error(err))
+	logUnexpected("an MCP tool call could not be made", a.ID, err)
 	return "the call could not be made"
 }

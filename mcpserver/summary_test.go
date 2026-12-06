@@ -228,3 +228,23 @@ func TestSummaryReadsOnlyReadActions(t *testing.T) {
 		}
 	}
 }
+
+func TestSummaryFailedUtilizationLeavesNoCPUAndTheRateUntouched(t *testing.T) {
+	f := newFixture(t)
+	f.serveAll()
+	plain, _ := f.token(service.LevelRead, 1)
+	f.getSummary(plain)
+	f.clock.add(10 * time.Second)
+	f.setAction("GET /v1/sys/utilization", status(500, `{}`))
+	_, body, raw := f.getSummary(plain)
+	if raw["cpu"] != nil || raw["memory"] != nil || raw["network"] != nil || strings.Join(body.Errors, ",") != "utilization" {
+		t.Fatalf("body: %v", raw)
+	}
+	f.clock.add(10 * time.Second)
+	f.setAction("GET /v1/sys/utilization", reply(utilBody(1100, 2300)))
+	_, last, _ := f.getSummary(plain)
+	// 20 s since the only stored reading: the failed call stored nothing
+	if last.Network == nil || last.Network.Up != 50 || last.Network.Down != 100 {
+		t.Fatalf("network: %+v", last.Network)
+	}
+}
