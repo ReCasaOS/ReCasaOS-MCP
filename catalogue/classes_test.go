@@ -263,7 +263,7 @@ func TestKnownSecretsAreNotRead(t *testing.T) {
 // the box's and the embedded ones alike. 186 are described by the box, the others by the files of v1/.
 func TestClassCounts(t *testing.T) {
 	want := map[catalogue.Class]int{
-		catalogue.Read: 95, catalogue.Secret: 58, catalogue.Change: 77, catalogue.Danger: 100, catalogue.Never: 74,
+		catalogue.Read: 95, catalogue.Secret: 58, catalogue.Change: 77, catalogue.Danger: 100, catalogue.Never: 87,
 	}
 	got := map[catalogue.Class]int{}
 	classes := catalogue.Classes()
@@ -395,6 +395,19 @@ func TestAccountsGiveNoWayIn(t *testing.T) {
 		"POST /v1/users/2fa/verify",
 		"PUT /v1/users/current/password",
 		"POST /v1/users/current/sessions/end",
+		"POST /v1/users/recovery/login",
+		"POST /v1/users/passkeys/login/begin",
+		"POST /v1/users/passkeys/login/finish",
+		"GET /v1/users/current/passkeys",
+		"PUT /v1/users/current/passkeys/{id}",
+		"DELETE /v1/users/current/passkeys/{id}",
+		"POST /v1/users/current/passkeys/register/begin",
+		"POST /v1/users/current/passkeys/register/finish",
+		"POST /v1/users/current/passkeys/confirm/begin",
+		"POST /v1/users/current/passkeys/confirm/finish",
+		"POST /v1/users/current/recovery-codes/confirm",
+		"POST /v1/users/current/passwordless",
+		"POST /v1/users/current/recovery-codes",
 		"POST /v1/users/internal/access-token",
 		"GET /v1/users/role/{id}",
 		"POST /v1/users",

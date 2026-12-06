@@ -113,6 +113,123 @@ paths:
       responses:
         '200':
           description: The session tokens (access and refresh) and the account record.
+  /users/passkeys/login/begin:
+    post:
+      operationId: beginPasskeySignIn
+      summary: Start a passkey sign-in and receive the challenge for the browser.
+      description: Not offered to an assistant. Public route.
+      responses:
+        '200':
+          description: The answer.
+  /users/passkeys/login/finish:
+    post:
+      operationId: finishPasskeySignIn
+      summary: Finish a passkey sign-in with the browser's answer and receive the session tokens.
+      description: Not offered to an assistant. Public route.
+      responses:
+        '200':
+          description: The answer.
+  /users/recovery/login:
+    post:
+      operationId: signInWithRecoveryCode
+      summary: Sign in with a recovery code an account that has no password, and receive the session tokens.
+      description: Not offered to an assistant. Public route.
+      responses:
+        '200':
+          description: The answer.
+  /users/current/passkeys:
+    get:
+      operationId: listPasskeys
+      summary: List the passkeys of the current account.
+      description: Not offered to an assistant.
+      responses:
+        '200':
+          description: The answer.
+  /users/current/passkeys/{id}:
+    put:
+      operationId: renamePasskey
+      summary: Rename a passkey of the current account.
+      description: Not offered to an assistant.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: The id of the passkey.
+      responses:
+        '200':
+          description: The answer.
+    delete:
+      operationId: deletePasskey
+      summary: Delete a passkey of the current account (takes the password or a confirmation).
+      description: Not offered to an assistant. Refused for the last passkey of an account that has no password.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: The id of the passkey.
+      responses:
+        '200':
+          description: The answer.
+  /users/current/passkeys/register/begin:
+    post:
+      operationId: beginPasskeyRegistration
+      summary: Start adding a passkey and receive the challenge for the browser (takes the password or a confirmation).
+      description: Not offered to an assistant.
+      responses:
+        '200':
+          description: The answer.
+  /users/current/passkeys/register/finish:
+    post:
+      operationId: finishPasskeyRegistration
+      summary: Finish adding a passkey with the browser's answer.
+      description: Not offered to an assistant.
+      responses:
+        '200':
+          description: The answer.
+  /users/current/passkeys/confirm/begin:
+    post:
+      operationId: beginPasskeyConfirmation
+      summary: Start proving the account's owner with a passkey and receive the challenge for the browser.
+      description: Not offered to an assistant.
+      responses:
+        '200':
+          description: The answer.
+  /users/current/passkeys/confirm/finish:
+    post:
+      operationId: finishPasskeyConfirmation
+      summary: Finish the passkey proof and receive a single-use confirmation.
+      description: Not offered to an assistant.
+      responses:
+        '200':
+          description: The answer.
+  /users/current/recovery-codes/confirm:
+    post:
+      operationId: confirmWithRecoveryCode
+      summary: Give a recovery code and receive a single-use confirmation (account with no password only).
+      description: Not offered to an assistant.
+      responses:
+        '200':
+          description: The answer.
+  /users/current/passwordless:
+    post:
+      operationId: makeAccountPasswordless
+      summary: Erase the account password with a confirmation, turn two-factor off, and receive 8 recovery codes once and a new session token pair.
+      description: Not offered to an assistant.
+      responses:
+        '200':
+          description: The answer.
+  /users/current/recovery-codes:
+    post:
+      operationId: replaceRecoveryCodes
+      summary: Replace the recovery codes (takes the password or a confirmation) and receive the new codes once.
+      description: Not offered to an assistant.
+      responses:
+        '200':
+          description: The answer.
   /users/avatar:
     get:
       operationId: downloadCurrentAvatar
