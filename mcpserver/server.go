@@ -33,6 +33,8 @@ type Deps struct {
 	Now func() time.Time
 	// Note writes a line to the general log; nil writes nothing.
 	Note func(msg, addr string, count int)
+	// ProcRoot is where /proc and /var/run are read; "" is "/".
+	ProcRoot string
 }
 
 // Handler serves POST /v2/mcp/server: the guard, then the MCP SDK's stateless JSON handler

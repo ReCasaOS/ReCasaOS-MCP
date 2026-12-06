@@ -80,6 +80,8 @@ var testClasses = map[string]catalogue.Class{
 type fixture struct {
 	t         *testing.T
 	srv       *httptest.Server
+	summary   *httptest.Server
+	proc      string
 	guard     *guard
 	tokens    *service.Store
 	identity  *service.Identity
@@ -176,9 +178,19 @@ func newFixtureWith(t *testing.T, tokens *service.Store) *fixture {
 	journal := service.NewJournal(f.journal)
 	t.Cleanup(func() { _ = journal.Close() })
 
+	f.proc = t.TempDir()
+	if err := os.MkdirAll(filepath.Join(f.proc, "proc"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(f.proc, "proc/cpuinfo"), []byte("processor\t: 0\nmodel name\t: Intel(R) Core(TM) i5-8500 CPU @ 3.00GHz\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
 	f.guard = Handler(Deps{Tokens: tokens, Catalogue: f.catalogue, Box: box, Journal: journal, Now: f.clock.now}).(*guard)
 	f.srv = httptest.NewServer(f.guard)
 	t.Cleanup(f.srv.Close)
+	f.summary = httptest.NewServer(SummaryHandler(Deps{Tokens: tokens, Catalogue: f.catalogue, Box: box, Journal: journal, Now: f.clock.now, ProcRoot: f.proc}))
+	t.Cleanup(f.summary.Close)
 	return f
 }
 

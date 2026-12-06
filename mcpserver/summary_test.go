@@ -1,0 +1,230 @@
+package mcpserver
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/ReCasaOS/ReCasaOS-MCP/catalogue"
+	"github.com/ReCasaOS/ReCasaOS-MCP/service"
+)
+
+func reply(body string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(body))
+	}
+}
+
+func status(code int, body string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(code)
+		_, _ = w.Write([]byte(body))
+	}
+}
+
+func utilBody(sent, recv int) string {
+	return fmt.Sprintf(`{"data":{"cpu":{"percent":5,"per_core":[4,6],"temperature":41},"mem":{"total":100,"available":60,"used":40},"net":[{"bytesSent":%d,"bytesRecv":%d}]}}`, sent, recv)
+}
+
+const (
+	disksBody   = `{"data":{"disks":[{"name":"sda","model":"WDC","temperature":34,"smart_status":"passed","health":"true"}]}}`
+	storageBody = `{"data":[{"children":[{"label":"DATA","mount_point":"/DATA","size":"3600","used":"1200","avail":"2400"}]}]}`
+	versionBody = `{"data":{"current_version":"0.5.281","need_update":true,"version":{"version":"0.5.282"}}}`
+)
+
+// serveAll makes the four sources answer.
+func (f *fixture) serveAll() {
+	f.setAction("GET /v1/sys/utilization", reply(utilBody(100, 300)))
+	f.setAction("GET /v1/disks", reply(disksBody))
+	f.setAction("GET /v1/storage", reply(storageBody))
+	f.setAction("GET /v1/sys/version/check", reply(versionBody))
+}
+
+func (f *fixture) getSummary(plain string) (*http.Response, Summary, map[string]any) {
+	f.t.Helper()
+	req, _ := http.NewRequest("GET", f.summary.URL, nil)
+	if plain != "" {
+		req.Header.Set("Authorization", "Bearer "+plain)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var raw map[string]any
+	var s Summary
+	b, _ := io.ReadAll(resp.Body)
+	_ = json.Unmarshal(b, &raw)
+	_ = json.Unmarshal(b, &s)
+	return resp, s, raw
+}
+
+func journalLines(f *fixture) []string {
+	b, _ := os.ReadFile(f.journal)
+	if len(b) == 0 {
+		return nil
+	}
+	return strings.Split(strings.TrimSpace(string(b)), "\n")
+}
+
+func TestSummaryWithAReadToken(t *testing.T) {
+	f := newFixture(t)
+	f.serveAll()
+	var query sync.Map
+	f.setAction("GET /v1/storage", func(w http.ResponseWriter, r *http.Request) {
+		query.Store("q", r.URL.RawQuery)
+		reply(storageBody)(w, r)
+	})
+	plain, _ := f.token(service.LevelRead, 1)
+	resp, body, raw := f.getSummary(plain)
+	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "application/json" {
+		t.Fatalf("status %d, type %q", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+	if body.Schema != 1 || body.Version == nil || *body.Version != "0.5.281" {
+		t.Fatalf("schema/version: %+v", body)
+	}
+	if body.CPU == nil || body.CPU.Model == nil || *body.CPU.Model != "Intel(R) Core(TM) i5-8500 CPU @ 3.00GHz" {
+		t.Fatalf("cpu: %+v", body.CPU)
+	}
+	if errs, ok := raw["errors"].([]any); !ok || len(errs) != 0 {
+		t.Fatalf("errors: %v", raw["errors"])
+	}
+	if len(body.Disks) != 1 || len(body.Volumes) != 1 || body.Memory == nil || body.Update == nil || !body.Update.Available {
+		t.Fatalf("body: %+v", body)
+	}
+	if f.actionHits.Load() != 4 {
+		t.Fatalf("action hits %d", f.actionHits.Load())
+	}
+	if q, _ := query.Load("q"); q != "system=1" {
+		t.Fatalf("storage query %v", q)
+	}
+}
+
+func TestSummaryWithoutATokenIs401(t *testing.T) {
+	f := newFixture(t)
+	f.serveAll()
+	resp, _, _ := f.getSummary("")
+	if resp.StatusCode != 401 || f.gatewayHits.Load() != 0 {
+		t.Fatalf("status %d, gateway hits %d", resp.StatusCode, f.gatewayHits.Load())
+	}
+}
+
+func TestSummaryWithAFullTokenAlsoWorks(t *testing.T) {
+	f := newFixture(t)
+	f.serveAll()
+	plain, _ := f.token(service.LevelFull, 1)
+	if resp, _, _ := f.getSummary(plain); resp.StatusCode != 200 {
+		t.Fatalf("status %d", resp.StatusCode)
+	}
+}
+
+func TestSummaryKeepsWhatAnswered(t *testing.T) {
+	f := newFixture(t)
+	f.serveAll()
+	f.setAction("GET /v1/disks", status(500, `{"success":500}`))
+	f.setAction("GET /v1/storage", reply("<html>"))
+	plain, _ := f.token(service.LevelRead, 1)
+	resp, body, raw := f.getSummary(plain)
+	if resp.StatusCode != 200 {
+		t.Fatalf("status %d", resp.StatusCode)
+	}
+	if got := strings.Join(body.Errors, ","); got != "disks,storage" {
+		t.Fatalf("errors %q", got)
+	}
+	if d, v := raw["disks"].([]any), raw["volumes"].([]any); len(d) != 0 || len(v) != 0 {
+		t.Fatalf("disks %v volumes %v", d, v)
+	}
+	if body.CPU == nil || body.Version == nil {
+		t.Fatalf("body: %+v", body)
+	}
+}
+
+func TestSummaryAStatusOtherThan200IsAFailedSource(t *testing.T) {
+	f := newFixture(t)
+	f.serveAll()
+	f.setAction("GET /v1/sys/version/check", status(403, versionBody))
+	plain, _ := f.token(service.LevelRead, 1)
+	_, body, _ := f.getSummary(plain)
+	if strings.Join(body.Errors, ",") != "version" || body.Version != nil {
+		t.Fatalf("body: %+v", body)
+	}
+}
+
+func TestSummaryWhenNothingAnswersIs502(t *testing.T) {
+	f := newFixture(t)
+	for _, k := range summarySources {
+		f.setAction(k, status(500, `{}`))
+	}
+	plain, _ := f.token(service.LevelRead, 1)
+	resp, _, raw := f.getSummary(plain)
+	if resp.StatusCode != 502 || raw["message"] != "the box did not answer" {
+		t.Fatalf("status %d, %v", resp.StatusCode, raw)
+	}
+}
+
+func TestSummaryOfADeletedAccountIs401(t *testing.T) {
+	f := newFixture(t)
+	f.serveAll()
+	plain, _ := f.token(service.LevelRead, 1)
+	f.setStatus(1, 404)
+	resp, _, raw := f.getSummary(plain)
+	if msg, _ := raw["message"].(string); resp.StatusCode != 401 || !strings.Contains(msg, "no longer exists") {
+		t.Fatalf("status %d, %v", resp.StatusCode, raw)
+	}
+}
+
+func TestSummaryNetworkRate(t *testing.T) {
+	f := newFixture(t)
+	f.serveAll()
+	plain, _ := f.token(service.LevelRead, 1)
+	_, first, _ := f.getSummary(plain)
+	f.clock.add(10 * time.Second)
+	f.setAction("GET /v1/sys/utilization", reply(utilBody(1100, 2300)))
+	_, second, _ := f.getSummary(plain)
+	if first.Network != nil {
+		t.Fatalf("first: %+v", first.Network)
+	}
+	if second.Network == nil || second.Network.Up != 100 || second.Network.Down != 200 {
+		t.Fatalf("second: %+v", second.Network)
+	}
+}
+
+func TestSummaryJournalIsThrottled(t *testing.T) {
+	f := newFixture(t)
+	f.serveAll()
+	plain, _ := f.token(service.LevelRead, 1)
+	for range 3 {
+		f.getSummary(plain)
+	}
+	if got := journalLines(f); len(got) != 1 || !strings.HasSuffix(got[0], "summary\t-\t200") {
+		t.Fatalf("lines: %q", got)
+	}
+	f.clock.add(61 * time.Minute)
+	f.getSummary(plain)
+	if got := journalLines(f); len(got) != 2 {
+		t.Fatalf("lines: %q", got)
+	}
+	f.setAction("GET /v1/disks", status(500, `{}`))
+	f.getSummary(plain)
+	f.getSummary(plain)
+	got := journalLines(f)
+	if len(got) != 3 || !strings.HasSuffix(got[2], "summary\t-\tpartial") {
+		t.Fatalf("lines: %q", got)
+	}
+}
+
+func TestSummaryReadsOnlyReadActions(t *testing.T) {
+	classes := catalogue.Classes()
+	for _, id := range summarySources {
+		if classes[id] != catalogue.Read {
+			t.Errorf("%s is not a read action", id)
+		}
+	}
+}
