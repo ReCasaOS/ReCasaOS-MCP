@@ -63,10 +63,11 @@ func TestParseDisks(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := func(v float64) *float64 { return &v }
+	m := "WDC"
 	want := []Disk{
-		{"sda", "WDC", f(34), "passed", true},
-		{"sdb", "", nil, "unavailable", true},
-		{"sdc", "", f(40), "failed", false},
+		{"sda", &m, f(34), "passed", true},
+		{"sdb", nil, nil, "unavailable", true},
+		{"sdc", nil, f(40), "failed", false},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v", got)
@@ -85,7 +86,7 @@ func TestParseStorage(t *testing.T) {
 }
 
 func TestParseVersion(t *testing.T) {
-	v, up, err := parseVersion([]byte(`{"data":{"current_version":"0.5.281","need_update":true,"version":{"version":"0.5.282"}}}`))
+	v, up, err := parseVersion([]byte(`{"data":{"current_version":"0.5.281","need_update":true,"version":{"version":"v0.5.282"}}}`))
 	if err != nil || *v != "0.5.281" || !up.Available || *up.Latest != "0.5.282" {
 		t.Errorf("got %v %+v %v", v, up, err)
 	}
@@ -169,6 +170,13 @@ func TestRate(t *testing.T) {
 	}
 	if got := r.next(9150, 9150, t0.Add(100*time.Second)); got != nil {
 		t.Errorf("stale = %+v", got)
+	}
+	// a reading older than the stored one gives nothing and replaces nothing
+	if got := r.next(1, 1, t0.Add(90*time.Second)); got != nil {
+		t.Errorf("older = %+v", got)
+	}
+	if got := r.next(9250, 9350, t0.Add(110*time.Second)); got == nil || *got != (Network{10, 20}) {
+		t.Errorf("after older = %+v", got)
 	}
 }
 

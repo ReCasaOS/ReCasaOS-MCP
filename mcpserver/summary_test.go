@@ -6,8 +6,10 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -246,5 +248,94 @@ func TestSummaryFailedUtilizationLeavesNoCPUAndTheRateUntouched(t *testing.T) {
 	// 20 s since the only stored reading: the failed call stored nothing
 	if last.Network == nil || last.Network.Up != 50 || last.Network.Down != 100 {
 		t.Fatalf("network: %+v", last.Network)
+	}
+}
+
+func TestSummaryNetworkRateIsTimedAtTheUtilizationReading(t *testing.T) {
+	f := newFixture(t)
+	f.serveAll()
+	plain, _ := f.token(service.LevelRead, 1)
+	// the first poll waits 9 s on a slow source after the counters were read
+	served := make(chan struct{})
+	f.setAction("GET /v1/sys/utilization", func(w http.ResponseWriter, r *http.Request) {
+		reply(utilBody(100, 300))(w, r)
+		close(served)
+	})
+	f.setAction("GET /v1/disks", func(w http.ResponseWriter, r *http.Request) {
+		<-served
+		time.Sleep(200 * time.Millisecond) // let the handler read the utilization reply first
+		f.clock.add(9 * time.Second)
+		reply(disksBody)(w, r)
+	})
+	f.getSummary(plain)
+	f.setAction("GET /v1/disks", reply(disksBody))
+	f.clock.add(1 * time.Second)
+	f.setAction("GET /v1/sys/utilization", reply(utilBody(1100, 2300)))
+	_, second, _ := f.getSummary(plain)
+	// the readings are 10 s apart (9 s wait + 1 s), not 1 s as the end of the first poll suggests
+	if second.Network == nil || second.Network.Up != 100 || second.Network.Down != 200 {
+		t.Fatalf("second: %+v", second.Network)
+	}
+}
+
+func TestSummaryReadsTheVersionOnceAWindow(t *testing.T) {
+	f := newFixture(t)
+	f.serveAll()
+	var hits atomic.Int32
+	f.setAction("GET /v1/sys/version/check", func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		reply(versionBody)(w, r)
+	})
+	plain, _ := f.token(service.LevelRead, 1)
+	_, a, _ := f.getSummary(plain)
+	f.clock.add(time.Minute)
+	_, b, _ := f.getSummary(plain)
+	if hits.Load() != 1 || !reflect.DeepEqual(a.Version, b.Version) || !reflect.DeepEqual(a.Update, b.Update) || b.Version == nil || b.Update == nil {
+		t.Fatalf("hits %d, %+v / %+v", hits.Load(), a, b)
+	}
+	f.clock.add(10 * time.Minute)
+	f.getSummary(plain)
+	if hits.Load() != 2 {
+		t.Fatalf("hits %d after the window", hits.Load())
+	}
+}
+
+func TestSummaryKeepsAFailedVersionForTheWindow(t *testing.T) {
+	f := newFixture(t)
+	f.serveAll()
+	var hits atomic.Int32
+	f.setAction("GET /v1/sys/version/check", func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		status(500, `{}`)(w, r)
+	})
+	plain, _ := f.token(service.LevelRead, 1)
+	_, a, _ := f.getSummary(plain)
+	f.clock.add(time.Minute)
+	_, b, _ := f.getSummary(plain)
+	for _, s := range []Summary{a, b} {
+		if strings.Join(s.Errors, ",") != "version" || s.Version != nil || s.Update != nil {
+			t.Fatalf("body: %+v", s)
+		}
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("hits %d", hits.Load())
+	}
+	if got := journalLines(f); len(got) != 1 || !strings.HasSuffix(got[0], "summary	-	partial") {
+		t.Fatalf("lines: %q", got)
+	}
+}
+
+func TestSummaryAllFailedStillIs502WithAReusedVersionFailure(t *testing.T) {
+	f := newFixture(t)
+	f.serveAll()
+	f.setAction("GET /v1/sys/version/check", status(500, `{}`))
+	plain, _ := f.token(service.LevelRead, 1)
+	f.getSummary(plain)
+	for _, k := range summarySources {
+		f.setAction(k, status(500, `{}`))
+	}
+	f.clock.add(time.Minute)
+	if resp, _, _ := f.getSummary(plain); resp.StatusCode != 502 {
+		t.Fatalf("status %d", resp.StatusCode)
 	}
 }

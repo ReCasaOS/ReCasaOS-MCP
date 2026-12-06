@@ -21,6 +21,7 @@ var summarySourceNames = []string{"utilization", "disks", "storage", "version"}
 const (
 	sourceTimeout = 10 * time.Second
 	journalEvery  = time.Hour
+	versionEvery  = 10 * time.Minute
 )
 
 // summary answers GET /v2/mcp/summary: the box's health, resources and disks in one document.
@@ -31,6 +32,16 @@ type summary struct {
 
 	mu      sync.Mutex
 	written map[string]time.Time // journal lines by token id and status, to write each once an hour
+	version versionRead          // the last version look-up, box-wide
+}
+
+// versionRead is kept because the core caches a look-up only when it succeeds: offline, every poll
+// would make it reach out again.
+type versionRead struct {
+	at  time.Time
+	ver *string
+	upd *Update
+	err error
 }
 
 // SummaryHandler serves GET /v2/mcp/summary behind the same guard as Handler, with its own limiters.
@@ -59,19 +70,24 @@ func (s *summary) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		vols  []Volume
 		ver   *string
 		upd   *Update
-		errs  [4]error
+		errs  = make([]error, len(summarySources))
 		wg    sync.WaitGroup
+		// utilAt is when the counters were read, not when the slowest source answered
+		utilAt time.Time
 	)
 	parse := []func([]byte) error{
-		func(b []byte) (err error) { util, err = parseUtilization(b); return },
+		func(b []byte) (err error) { utilAt = s.now(); util, err = parseUtilization(b); return },
 		func(b []byte) (err error) { disks, err = parseDisks(b); return },
 		func(b []byte) (err error) { vols, err = parseStorage(b); return },
-		func(b []byte) (err error) { ver, upd, err = parseVersion(b); return },
 	}
 	for i, id := range summarySources {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			if i == 3 {
+				ver, upd, errs[i] = s.readVersion(r.Context(), t)
+				return
+			}
 			errs[i] = s.fetch(r.Context(), t, id, parse[i])
 		}()
 	}
@@ -95,7 +111,7 @@ func (s *summary) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if errs[0] == nil {
 		out.CPU, out.Memory, out.GPU = util.CPU, util.Memory, util.GPU
-		out.Network = s.rate.next(util.Sent, util.Received, s.now())
+		out.Network = s.rate.next(util.Sent, util.Received, utilAt)
 	}
 	if errs[1] == nil {
 		out.Disks = disks
@@ -144,15 +160,34 @@ func (s *summary) fetch(ctx context.Context, t service.Token, id string, parse f
 	return parse(rep.Body)
 }
 
+// readVersion reads the version source at most once per versionEvery and reuses its result, error included.
+func (s *summary) readVersion(ctx context.Context, t service.Token) (*string, *Update, error) {
+	s.mu.Lock()
+	c := s.version
+	s.mu.Unlock()
+	if !c.at.IsZero() && s.now().Sub(c.at) < versionEvery {
+		return c.ver, c.upd, c.err
+	}
+	c = versionRead{}
+	c.err = s.fetch(ctx, t, summarySources[3], func(b []byte) (err error) { c.ver, c.upd, err = parseVersion(b); return })
+	if !errors.Is(c.err, service.ErrAccountGone) { // that one is the token's, not the box's
+		c.at = s.now()
+		s.mu.Lock()
+		s.version = c
+		s.mu.Unlock()
+	}
+	return c.ver, c.upd, c.err
+}
+
 // answer sends a refusal and journals it.
-func (s *summary) answer(w http.ResponseWriter, t service.Token, code int, status, message string, errs [4]error) {
+func (s *summary) answer(w http.ResponseWriter, t service.Token, code int, status, message string, errs []error) {
 	s.journal(t, status, errs)
 	writeJSON(w, code, map[string]string{"message": message})
 }
 
 // journal writes one line per token and status an hour: dashboards poll every few seconds.
 // The sources' unexpected errors go to the log at the same pace, so an outage cannot flood it.
-func (s *summary) journal(t service.Token, status string, errs [4]error) {
+func (s *summary) journal(t service.Token, status string, errs []error) {
 	key, now := t.ID+"\x00"+status, s.now()
 	s.mu.Lock()
 	last, seen := s.written[key]

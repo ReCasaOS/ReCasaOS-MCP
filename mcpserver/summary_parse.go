@@ -106,7 +106,7 @@ type Volume struct {
 // Disk is one physical drive with its SMART verdict.
 type Disk struct {
 	Name        string   `json:"name"`
-	Model       string   `json:"model"`
+	Model       *string  `json:"model"`
 	Temperature *float64 `json:"temperature"`
 	Smart       string   `json:"smart"`
 	Healthy     bool     `json:"healthy"`
@@ -201,7 +201,11 @@ func parseDisks(body []byte) ([]Disk, error) {
 	}
 	disks := []Disk{}
 	for _, d := range in.Data.Disks {
-		disks = append(disks, Disk{Name: d.Name, Model: d.Model, Temperature: celsius(d.Temperature),
+		var model *string
+		if d.Model != "" {
+			model = &d.Model
+		}
+		disks = append(disks, Disk{Name: d.Name, Model: model, Temperature: celsius(d.Temperature),
 			Smart: d.Smart, Healthy: d.Health == "true"})
 	}
 	return disks, nil
@@ -257,10 +261,12 @@ func parseVersion(body []byte) (version *string, update *Update, err error) {
 		return nil, nil, err
 	}
 	update = &Update{Available: in.Data.NeedUpdate}
-	if v := in.Data.Version.Version; v != "" {
+	// the core strips the "v" from the current version but not from the release tag
+	if v := strings.TrimPrefix(in.Data.Version.Version, "v"); v != "" {
 		update.Latest = &v
 	}
-	return &in.Data.Current, update, nil
+	current := strings.TrimPrefix(in.Data.Current, "v")
+	return &current, update, nil
 }
 
 // local is what the module reads from its own host files.
@@ -322,9 +328,13 @@ type rate struct {
 
 // next records the counters and returns the rate since the previous call, or nil when there is
 // none to give: first reading, a counter that went back, or a reading older than a minute.
+// A reading older than the stored one (calls finishing out of order) gives nil and is dropped.
 func (r *rate) next(sent, received uint64, at time.Time) *Network {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if at.Before(r.at) {
+		return nil
+	}
 	prevSent, prevRecv, prevAt := r.sent, r.received, r.at
 	r.sent, r.received, r.at = sent, received, at
 	secs := at.Sub(prevAt).Seconds()

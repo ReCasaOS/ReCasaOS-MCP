@@ -32,6 +32,7 @@ The tokens are kept across an update.
 | v0.3.0 | a release to come | the drives and the storage: disks, storages, RAID and Btrfs mirrors, SnapRAID, ZFS, LVM, disk sleep, USB and cloud drives; the folders shared on the network and the apps published outside, with their protection |
 | v0.4.0 | a release to come | the fleet: this box's role, the other boxes and their backups, remote access and its devices; Files: listing, searching, the trash, creating a folder; Docker's data folder, the weather, the power savings, a module's automatic update; the accounts: who they are, what each may view and reach, what they saved |
 | v0.5.0 | a release to come | `recasaos`, a command line for the same endpoint: see *From a terminal* below |
+| v0.6.0 | a release to come | the summary for dashboards such as Homarr: see *Homarr and other dashboards* below |
 
 The **Modules** page shows the version that is installed, and the module gives it to an
 assistant when it connects.
@@ -111,8 +112,10 @@ in the **AI access** card (a `full` token works too), then:
 
     curl -H "Authorization: Bearer rcm_..." http://<box>/v2/mcp/summary
 
-No token, or a wrong one, gets 401. Only GET is accepted. Every value is a JSON number, in
-bytes, bytes per second, seconds, percent or degrees Celsius.
+The answer is 200 even when some parts could not be read, 502 when none can, and 401 for no
+token, a wrong token, or a token whose account no longer exists. Only GET is accepted.
+Every measurement is a JSON number, in bytes, bytes per second, seconds, percent or degrees
+Celsius. The version and the update are read again every 10 minutes.
 
 ```json
 {
@@ -125,7 +128,7 @@ bytes, bytes per second, seconds, percent or degrees Celsius.
   "cpu": { "model": "Intel(R) Core(TM) i5-8500 CPU @ 3.00GHz", "percent": 23.1, "cores": [21.0, 25.2], "temperature": 41 },
   "memory": { "total": 17179869184, "used": 6549825126, "available": 10630044058 },
   "network": { "up": 1258291, "down": 8808038 },
-  "gpu": [ { "id": "0", "name": "Intel UHD 630", "load": 8, "memory_used": 0, "memory_total": 0, "temperature": null } ],
+  "gpu": [ { "id": "0000:00:02.0", "name": "Intel UHD 630", "vendor": "intel", "load": 8, "memory_used": 0, "memory_total": 0, "temperature": null } ],
   "volumes": [ { "name": "DATA", "mount_point": "/DATA", "size": 3600000000000, "used": 1200000000000, "available": 2400000000000 } ],
   "disks": [ { "name": "sda", "model": "WDC WD40EFRX", "temperature": 34, "smart": "passed", "healthy": true } ],
   "errors": []
