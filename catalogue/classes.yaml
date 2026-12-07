@@ -387,12 +387,25 @@
 "DELETE /v1/users/current/image": danger # deletes a file in the account's own folder
 "POST /v1/users/current/image/{key}": never # picture upload (multipart)
 "PUT /v1/users/current/image/{key}": danger # copies an image over a picture of the account, overwriting it
+"GET /v1/users/current/passkeys": never # lists the account's passkeys
+"POST /v1/users/current/passkeys/confirm/begin": never # starts proving the account's owner with a passkey
+"POST /v1/users/current/passkeys/confirm/finish": never # finishes the passkey proof and returns a single-use confirmation
+"POST /v1/users/current/passkeys/register/begin": never # starts adding a passkey (takes the password or a confirmation)
+"POST /v1/users/current/passkeys/register/finish": never # finishes adding a passkey
+"DELETE /v1/users/current/passkeys/{id}": never # deletes a passkey (takes the password or a confirmation)
+"PUT /v1/users/current/passkeys/{id}": never # renames a passkey
 "PUT /v1/users/current/password": never # changes the account password
+"POST /v1/users/current/passwordless": never # erases the password, turns two-factor off, returns recovery codes and tokens
+"POST /v1/users/current/recovery-codes": never # replaces the recovery codes and returns them once
+"POST /v1/users/current/recovery-codes/confirm": never # a recovery code gives a single-use confirmation (account with no password)
 "POST /v1/users/current/sessions/end": never # takes the password, signs the account out elsewhere, returns tokens
 "GET /v1/users/image": never # public picture file download
 "POST /v1/users/login": never # signs in and returns session tokens
 "PUT /v1/users/login-style": danger # changes the sign-in page every visitor of the box sees
 "GET /v1/users/name": secret # lists the sign-in names of all accounts
+"POST /v1/users/passkeys/login/begin": never # starts a passkey sign-in
+"POST /v1/users/passkeys/login/finish": never # finishes a passkey sign-in and returns session tokens
+"POST /v1/users/recovery/login": never # signs in with a recovery code an account that has no password
 "POST /v1/users/refresh": never # swaps a refresh token for new tokens
 "POST /v1/users/register": never # creates the first account with a password
 "GET /v1/users/role/{id}": never # role lookup for the box's own services only
