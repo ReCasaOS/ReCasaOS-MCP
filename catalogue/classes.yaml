@@ -59,6 +59,8 @@
 "POST /v2/app_management/backup/schedules/run": change # run backup schedules now
 "POST /v2/app_management/backup/signin": never # start signing in to a cloud drive
 "POST /v2/app_management/backup/signin/finish": never # finish signing in to a cloud drive, answering its token
+"GET /v2/app_management/backup/stop-with": read # the apps stopped along with another while it is copied
+"PUT /v2/app_management/backup/stop-with": change # replace the apps stopped along with another while it is copied
 "POST /v2/app_management/backup/system": change # start a backup of the box itself
 "GET /v2/app_management/backup/verification-schedule": read # when backups are read back on their own
 "PUT /v2/app_management/backup/verification-schedule": change # set when backups are read back on their own

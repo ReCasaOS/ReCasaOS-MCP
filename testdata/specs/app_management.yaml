@@ -1024,6 +1024,42 @@ paths:
         "500":
           $ref: "#/components/responses/ResponseInternalServerError"
 
+  /backup/stop-with:
+    get:
+      summary: The apps stopped along with another while it is copied
+      description: |-
+        One setting for the box, by app: while `redis` is copied with its containers
+        stopped, the apps linked to it are stopped first, and started again once it is
+        back. Links are direct: those of a linked app are not followed. An app that is
+        off, not installed, busy or answering DNS is left as it is.
+      operationId: backupStopWith
+      tags:
+        - Backup methods
+      responses:
+        "200":
+          $ref: "#/components/responses/BackupStopWithOK"
+        "500":
+          $ref: "#/components/responses/ResponseInternalServerError"
+
+    put:
+      summary: Replace the apps stopped along with another while it is copied
+      operationId: setBackupStopWith
+      tags:
+        - Backup methods
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BackupStopWith"
+      responses:
+        "200":
+          $ref: "#/components/responses/BackupStopWithOK"
+        "400":
+          $ref: "#/components/responses/ResponseBadRequest"
+        "500":
+          $ref: "#/components/responses/ResponseInternalServerError"
+
   /backup/signin:
     post:
       summary: Start signing in to a cloud drive from the interface
@@ -4227,6 +4263,17 @@ components:
                   data:
                     $ref: "#/components/schemas/BackupExclusions"
 
+    BackupStopWithOK:
+      description: OK
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/BaseResponse"
+              - properties:
+                  data:
+                    $ref: "#/components/schemas/BackupStopWith"
+
     BackupRunsOK:
       description: OK
       content:
@@ -5508,6 +5555,19 @@ components:
           items:
             type: string
           example: ["/mnt/nas"]
+
+    BackupStopWith:
+      type: object
+      required: [links]
+      properties:
+        links:
+          type: object
+          description: By app, the apps stopped along with it. Not the app itself, nor `casaos-system`.
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          example: { "redis": ["aiometadata", "freshrss"] }
 
     BackupForceTarget:
       type: object

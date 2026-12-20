@@ -263,7 +263,7 @@ func TestKnownSecretsAreNotRead(t *testing.T) {
 // the box's and the embedded ones alike. 186 are described by the box, the others by the files of v1/.
 func TestClassCounts(t *testing.T) {
 	want := map[catalogue.Class]int{
-		catalogue.Read: 95, catalogue.Secret: 58, catalogue.Change: 77, catalogue.Danger: 100, catalogue.Never: 87,
+		catalogue.Read: 96, catalogue.Secret: 58, catalogue.Change: 78, catalogue.Danger: 100, catalogue.Never: 87,
 	}
 	got := map[catalogue.Class]int{}
 	classes := catalogue.Classes()
